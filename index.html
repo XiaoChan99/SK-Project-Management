@@ -1,0 +1,591 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SK Project Management Portal</title>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+:root{--primary:#225808;--primary-light:#518123;--primary-dark:#0C1805;--accent:#B6D455;--lime:#99BD49;--cream:#EBF7A9;--bg:#F3F8E4;--surface:#fff;--text:#12220a;--muted:#56664a;--border:#BBD394;--radius:16px;--shadow:0 6px 24px rgba(34,88,8,.10);--header-h:72px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:var(--header-h)}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
+body.locked{overflow:hidden}
+a{color:var(--primary);text-decoration:none}
+i[data-lucide],svg.lucide{width:22px;height:22px;flex-shrink:0}
+:focus-visible{outline:3px solid rgba(153,189,73,.8);outline-offset:2px}
+
+/* Header */
+#header{position:fixed;top:0;left:0;right:0;z-index:50;height:var(--header-h);background:rgba(34,88,8,.96);backdrop-filter:blur(10px);color:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18)}
+.bar{max-width:1200px;margin:auto;height:100%;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.brand{display:flex;align-items:center;gap:12px;color:#fff}
+.logo{width:42px;height:42px;border-radius:50%;background:var(--accent);color:var(--primary-dark);display:grid;place-items:center}
+.brand b{display:block;font-size:1.05rem;line-height:1.2}
+.brand small{font-size:.76rem;opacity:.85}
+.nav{display:flex;gap:2px;list-style:none}
+.nav a{color:#fff;display:flex;align-items:center;gap:6px;padding:8px 11px;border-radius:999px;font-size:.88rem;font-weight:500;opacity:.88;transition:.2s}
+.nav a i{width:16px;height:16px}
+.nav a:hover{background:rgba(255,255,255,.14);opacity:1}
+.nav a.active{background:var(--accent);color:var(--primary-dark);opacity:1}
+#menu-btn{display:none;background:transparent;border:0;color:#fff;cursor:pointer;padding:8px;border-radius:10px}
+#menu-btn:hover{background:rgba(255,255,255,.15)}
+
+/* Mobile drawer */
+#drawer{position:fixed;top:0;right:0;bottom:0;width:300px;max-width:86vw;background:var(--surface);z-index:100;transform:translateX(100%);transition:transform .3s ease;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
+#drawer.open{transform:none}
+#overlay{position:fixed;inset:0;background:rgba(12,24,5,.55);opacity:0;visibility:hidden;transition:.3s;z-index:90}
+#overlay.open{opacity:1;visibility:visible}
+.drawer-head{background:var(--primary);color:#fff;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+#close-btn{background:transparent;border:0;color:#fff;cursor:pointer;padding:6px;border-radius:8px;display:inline-flex}
+.drawer-nav{list-style:none;padding:12px;overflow-y:auto}
+.drawer-nav a{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;color:var(--text);font-weight:500}
+.drawer-nav a:hover{background:var(--bg);color:var(--primary)}
+.drawer-nav a.active{background:var(--primary);color:#fff}
+
+/* Sections */
+main{padding-top:var(--header-h)}
+.wrap{max-width:1100px;margin:auto;padding:0 24px}
+section.block{padding:84px 0 20px}
+.sec-head{margin-bottom:28px;max-width:640px}
+.sec-head .tag{display:inline-flex;align-items:center;gap:8px;color:var(--primary-light);font-weight:700;font-size:.9rem;margin-bottom:6px}
+.sec-head h2{font-size:clamp(1.6rem,3.4vw,2.2rem);color:var(--primary);line-height:1.2;margin-bottom:8px}
+.sec-head p{color:var(--muted)}
+
+/* Hero */
+#home{background:linear-gradient(135deg,var(--primary-light),var(--primary) 60%,var(--primary-dark));padding:36px 0 64px;position:relative;overflow:hidden}
+#home::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:rgba(182,212,85,.16);left:-170px;top:-210px}
+#home::after{content:"";position:absolute;width:640px;height:640px;border-radius:50%;background:rgba(255,255,255,.06);right:-200px;bottom:-340px}
+#home .wrap{position:relative;z-index:1;max-width:1220px}
+.hero-card{background:#fcfdf7;border-radius:28px;box-shadow:0 32px 70px rgba(0,0,0,.3);padding:56px;display:grid;grid-template-columns:1.1fr .95fr .85fr;gap:28px;align-items:stretch}
+.hero-left{display:flex;flex-direction:column;justify-content:center}
+.hero-left h1{font-size:clamp(2.2rem,4.4vw,3.5rem);line-height:1.08;color:var(--primary-dark);letter-spacing:-.5px;margin-bottom:18px}
+.hero-left h1 em{font-style:normal;color:var(--primary-light)}
+.hero-left .lead{color:var(--muted);max-width:430px;font-size:1rem}
+.hero-card .btn{background:var(--primary);border-color:var(--primary);color:#fff}
+.hero-card .btn.dark{background:var(--primary-dark);border-color:var(--primary-dark)}
+.trust{display:flex;gap:22px;flex-wrap:wrap;margin-top:44px;color:#8a9a7c;font-weight:700}
+.trust span{display:inline-flex;align-items:center;gap:8px}
+.hero-art{position:relative;display:grid;place-items:center;min-height:380px;background:radial-gradient(circle at 50% 55%,rgba(182,212,85,.35),transparent 68%)}
+.orb{width:min(100%,270px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--lime),var(--primary) 62%,var(--primary-dark));display:grid;place-items:center;color:#fff;box-shadow:0 30px 60px rgba(34,88,8,.35)}
+.orb i,.orb svg{width:46%;height:46%;stroke-width:1.2}
+.chip{position:absolute;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--border);border-radius:999px;padding:9px 16px;font-size:.85rem;font-weight:600;color:var(--primary);box-shadow:var(--shadow)}
+.chip i,.chip svg{width:16px;height:16px}
+.c1{top:46px;right:0}.c2{bottom:56px;left:0}
+.hero-right{display:flex;flex-direction:column;justify-content:space-between;padding-top:6px}
+.tabs{display:flex;gap:10px}
+.tabs button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--primary-light);background:#fff;color:var(--primary);display:grid;place-items:center;cursor:pointer;transition:.2s}
+.tabs button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.flist{list-style:none;margin-top:20px;display:grid;gap:12px}
+.flist button{background:none;border:0;font:inherit;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.92rem;cursor:pointer;text-align:left}
+.flist li.on button{color:var(--text);font-weight:700}
+.flist li p{display:none;color:var(--muted);font-size:.83rem;margin:4px 0 0 26px}
+.flist li.on p{display:block}
+.flist p a{font-weight:600;margin-left:4px}
+.flist svg{width:16px;height:16px}
+.stats{display:flex;gap:40px;margin-top:32px}
+.stats small{display:block;color:var(--muted);font-size:.82rem}
+.stats b{font-size:1.9rem;color:var(--primary-dark);line-height:1.2}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 24px;border-radius:999px;font-weight:600;border:2px solid var(--accent);background:var(--accent);color:var(--primary-dark);cursor:pointer;font-size:1rem;font-family:inherit;transition:.2s}
+.btn:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.btn i{width:18px;height:18px}
+
+/* Cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);transition:.25s;display:flex;flex-direction:column;gap:8px}
+a.card:hover{transform:translateY(-4px);border-color:var(--primary)}
+.card .ico{width:46px;height:46px;border-radius:12px;background:var(--bg);color:var(--primary);display:grid;place-items:center;margin-bottom:4px}
+.card h3{font-size:1.08rem;color:var(--primary)}
+.card p{color:var(--muted);font-size:.95rem}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)}
+.panel+.panel{margin-top:18px}
+.panel h3{color:var(--primary);margin-bottom:8px}
+.panel p{color:var(--muted)}
+.empty{background:var(--bg);border:2px dashed var(--border);border-radius:12px;padding:28px 20px;text-align:center;color:var(--muted);margin-top:16px}
+.empty i{width:36px;height:36px;color:var(--lime);margin-bottom:6px}
+.empty h4{color:var(--text);margin-bottom:2px}
+
+/* Filters */
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters button{border:1px solid var(--border);background:#fff;color:var(--primary);padding:8px 18px;border-radius:999px;font:inherit;font-weight:600;font-size:.92rem;cursor:pointer;transition:.2s}
+.filters button:hover{background:var(--bg)}
+.filters button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+/* Contact + Form */
+.info-list{display:grid;gap:14px;margin-top:10px}
+.info-list div{display:flex;gap:12px;align-items:flex-start}
+.info-list i{color:var(--primary);margin-top:2px}
+.info-list b{display:block;font-size:.9rem}
+.info-list span{color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1.4fr;gap:20px;align-items:start}
+.fg{margin-bottom:16px}
+.fg label{display:block;font-weight:600;margin-bottom:6px;font-size:.92rem}
+.fg input,.fg select,.fg textarea{width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:10px;font:inherit;background:#fff}
+.fg textarea{min-height:140px;resize:vertical}
+.fg input:focus,.fg select:focus,.fg textarea:focus{border-color:var(--primary)}
+.status{margin-top:14px;padding:14px;border-radius:10px;background:#e7f6ec;color:#17613a;font-weight:600;display:flex;gap:10px;align-items:center}
+
+/* CTA + Footer */
+.cta{background:var(--primary);color:#fff;border-radius:var(--radius);padding:44px 28px;text-align:center;margin-top:56px}
+.cta h2{margin-bottom:8px}
+.cta p{max-width:540px;margin:0 auto 20px;opacity:.9}
+footer{background:var(--primary-dark);color:var(--border)}
+.foot{max-width:1100px;margin:auto;padding:40px 24px;display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}
+footer h3,footer h4{color:#fff;margin-bottom:10px}
+footer a{display:block;color:var(--border);padding:3px 0}
+footer a:hover{color:var(--accent)}
+.copy{border-top:1px solid rgba(255,255,255,.12);text-align:center;padding:16px;font-size:.85rem}
+
+/* Back to top */
+#top{position:fixed;right:20px;bottom:20px;width:46px;height:46px;border-radius:50%;border:0;background:var(--primary);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:var(--shadow);opacity:0;visibility:hidden;transition:.3s;z-index:40}
+#top.show{opacity:1;visibility:visible}
+
+.status[hidden]{display:none}
+
+/* Section bands */
+.band{padding:96px 0;position:relative;overflow:hidden}
+.band .wrap{max-width:1100px}
+.bh{display:flex;gap:18px;align-items:center;margin-bottom:34px}
+.bicon{width:62px;height:62px;border-radius:20px;background:var(--primary);color:#fff;display:grid;place-items:center;flex-shrink:0}
+.bicon svg{width:28px;height:28px}
+.bh h2{font-size:clamp(1.7rem,3.6vw,2.5rem);line-height:1.15;color:var(--primary-dark)}
+.bh p{color:var(--muted);max-width:560px;margin-top:4px}
+.on-dark{color:#fff}.on-dark .bh h2{color:#fff}.on-dark .bh p{color:rgba(255,255,255,.82)}.on-dark .bicon{background:var(--accent);color:var(--primary-dark)}
+.ln{height:14px;border-radius:8px;background:linear-gradient(90deg,#e0ebc4 25%,#f1f7de 50%,#e0ebc4 75%);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+.on-dark .ln{background:linear-gradient(90deg,rgba(255,255,255,.08) 25%,rgba(255,255,255,.22) 50%,rgba(255,255,255,.08) 75%);background-size:200% 100%}
+.on-dark .empty{background:transparent;border-color:rgba(255,255,255,.3);color:rgba(255,255,255,.8)}
+.on-dark .empty h4{color:#fff}.on-dark .empty svg{color:var(--accent)}
+.mini{color:var(--muted);font-size:.9rem;text-align:center;border:2px dashed var(--border);border-radius:12px;padding:16px;margin-top:12px}
+
+#explore{background:var(--bg);padding-top:72px}
+/* About */
+#about{background:#fff}
+#about::before{content:"";position:absolute;width:440px;height:440px;border-radius:50%;background:var(--cream);opacity:.75;right:-150px;top:-150px}
+.about-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:36px;align-items:start}
+.arow{display:flex;gap:16px;margin-bottom:22px}
+.arow .ico{width:46px;height:46px;border-radius:14px;background:var(--bg);color:var(--primary);display:grid;place-items:center;flex-shrink:0}
+.arow h3{color:var(--primary);margin-bottom:2px}.arow p{color:var(--muted)}
+.about-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.mv{border-radius:var(--radius);padding:26px;color:#fff;box-shadow:var(--shadow)}
+.mv.v{background:linear-gradient(135deg,var(--primary-light),var(--primary))}
+.mv.m{background:linear-gradient(135deg,var(--primary),var(--primary-dark))}
+.mv h3{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.mv p{opacity:.9;font-size:.95rem}
+.goals{grid-column:1/-1;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:24px;display:flex;gap:16px;align-items:center}
+.goals svg{color:var(--primary);width:32px;height:32px}
+.goals h3{color:var(--primary)}.goals p{color:var(--muted);font-size:.95rem}
+/* Transparency */
+#transparency{background:linear-gradient(160deg,var(--primary-dark),#1a3f0b)}
+#transparency::after{content:"";position:absolute;width:480px;height:480px;border-radius:50%;background:rgba(182,212,85,.1);left:-180px;bottom:-200px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+.step{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:var(--radius);padding:18px}
+.step b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--primary-dark);margin-bottom:10px;font-size:.9rem}
+.step h3{font-size:1rem;margin-bottom:2px}.step p{font-size:.85rem;opacity:.78}
+.board{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:var(--radius);padding:6px 24px 26px}
+.brow{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:16px;padding:16px 0;border-bottom:1px solid rgba(255,255,255,.1);align-items:center}
+.brow.hd{font-size:.82rem;color:var(--accent);font-weight:700}
+/* Projects */
+#projects{background:var(--bg)}
+.kanban{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
+.col{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:18px;transition:.3s;box-shadow:var(--shadow)}
+.col h3{display:flex;align-items:center;gap:8px;font-size:1rem;color:var(--primary);margin-bottom:14px}
+.col h3 span{margin-left:auto;background:var(--bg);border-radius:999px;padding:0 10px;font-size:.8rem}
+.pcard{border:1px solid var(--border);border-radius:12px;padding:14px;display:grid;gap:10px}
+.kanban[data-f]:not([data-f="all"]) .col{opacity:.35;transform:scale(.98)}
+.kanban[data-f="upcoming"] [data-s="upcoming"],.kanban[data-f="ongoing"] [data-s="ongoing"],.kanban[data-f="completed"] [data-s="completed"]{opacity:1!important;transform:none!important;border-color:var(--primary)}
+.filters button{border:1px solid var(--border);background:#fff;color:var(--primary);padding:8px 18px;border-radius:999px;font:inherit;font-weight:600;font-size:.92rem;cursor:pointer;transition:.2s}
+.filters button:hover{background:var(--bg)}.filters button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+/* Budget */
+#budget{background:linear-gradient(180deg,var(--cream),#fff 85%)}
+.stat3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:22px}
+.sc{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.sc .t{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:600;font-size:.9rem}
+.sc b{display:block;font-size:2.2rem;color:var(--primary-dark);margin:6px 0 2px}.sc small{color:var(--muted)}
+.chart{display:flex;align-items:flex-end;gap:14px;height:150px;margin:16px 0}
+.chart .ln{flex:1;border-radius:10px 10px 0 0}
+/* Accomplishments */
+#accomplishments{background:linear-gradient(135deg,#e3f0b4,var(--cream) 55%,var(--bg))}
+.tl{position:relative;padding-left:34px;display:grid;gap:16px}
+.tl::before{content:"";position:absolute;left:11px;top:8px;bottom:8px;width:2px;background:var(--lime)}
+.tl-item{position:relative;background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;display:grid;gap:10px;box-shadow:var(--shadow)}
+.tl-item::before{content:"";position:absolute;left:-29px;top:22px;width:14px;height:14px;border-radius:50%;background:var(--primary);border:3px solid var(--cream)}
+/* Reports */
+#reports{background:#fff}
+.tools{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;align-items:center}
+.search{flex:1;min-width:220px;position:relative}
+.search svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);color:var(--muted);width:18px;height:18px}
+.search input{width:100%;padding:12px 14px 12px 44px;border:1px solid var(--border);border-radius:999px;font:inherit;background:var(--bg)}
+.files{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.file{display:grid;grid-template-columns:44px 1fr 90px;gap:14px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border)}
+.fi{width:44px;height:44px;border-radius:12px;background:var(--bg);color:var(--primary);display:grid;place-items:center}
+.file div:nth-child(2){display:grid;gap:8px}
+/* Announcements */
+#announcements{background:linear-gradient(135deg,var(--primary),var(--primary-light))}
+.ann{display:grid;grid-template-columns:.85fr 1.15fr;gap:40px;align-items:center}
+.ann .bh{flex-direction:column;align-items:flex-start;margin-bottom:26px}
+.ring{width:min(100%,250px);aspect-ratio:1;border-radius:50%;border:2px dashed rgba(255,255,255,.45);display:grid;place-items:center}
+.ring div{width:68%;aspect-ratio:1;border-radius:50%;background:var(--accent);color:var(--primary-dark);display:grid;place-items:center}
+.ring svg{width:46%;height:46%}
+.feed{display:grid;gap:12px}
+.post{background:#fff;color:var(--text);border-radius:var(--radius);padding:18px 20px;display:flex;gap:14px;align-items:center}
+.post .pi{width:42px;height:42px;border-radius:50%;background:var(--bg);color:var(--primary);display:grid;place-items:center;flex-shrink:0}
+.post .g{flex:1;display:grid;gap:8px}
+.post .ln{background:linear-gradient(90deg,#e0ebc4 25%,#f1f7de 50%,#e0ebc4 75%);background-size:200% 100%}
+/* Contact */
+#contact{background:var(--bg)}
+.ct{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.ct-card{background:linear-gradient(145deg,var(--primary),var(--primary-dark));color:#fff;border-radius:var(--radius);padding:30px;box-shadow:var(--shadow)}
+.ct-card h3{margin-bottom:10px}
+.crow{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.15)}
+.crow:last-child{border:0}.crow svg{color:var(--accent);margin-top:2px}
+.crow small{display:block;opacity:.7;font-size:.8rem}
+.ct-side{display:flex;flex-direction:column;gap:18px}
+.map{flex:1;min-height:220px;border-radius:var(--radius);border:1px solid var(--border);background-color:#eaf2d3;background-image:linear-gradient(rgba(34,88,8,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(34,88,8,.09) 1px,transparent 1px);background-size:34px 34px;display:grid;place-items:center;text-align:center;padding:26px;color:var(--muted)}
+.map svg{width:42px;height:42px;color:var(--primary)}
+.inq{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:22px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:var(--shadow)}
+.inq h3{color:var(--primary)}.inq p{color:var(--muted);font-size:.92rem}
+.inq .btn{background:var(--primary);border-color:var(--primary);color:#fff}
+/* Feedback */
+#feedback{background:linear-gradient(180deg,#fff,var(--bg))}
+.fb{display:grid;grid-template-columns:.8fr 1.2fr;border-radius:24px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--border);background:#fff}
+.fb-side{background:linear-gradient(160deg,var(--primary-light),var(--primary-dark));color:#fff;padding:38px;display:flex;flex-direction:column;gap:14px}
+.fb-side .bicon{background:var(--accent);color:var(--primary-dark)}
+.fb-side h2{font-size:1.9rem;line-height:1.15}.fb-side p{opacity:.9}
+.fb-side ul{list-style:none;display:grid;gap:10px;margin-top:auto}
+.fb-side li{display:flex;gap:10px;align-items:center;font-size:.92rem}.fb-side li svg{color:var(--accent);width:18px;height:18px}
+.fb-form{padding:38px}
+.cta-band{background:var(--bg);padding:0 0 72px}.cta-band .cta{margin-top:0}
+@media(max-width:1020px){.about-grid,.ann,.ct,.fb{grid-template-columns:1fr}.steps{grid-template-columns:1fr 1fr}.ring{margin:0 0 6px}}
+@media(max-width:720px){.band{padding:64px 0}.kanban,.stat3,.about-cards{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.brow{grid-template-columns:2fr 1fr}.brow>:nth-child(n+3){display:none}.bh{align-items:flex-start}.bicon{width:50px;height:50px}.fb-side,.fb-form{padding:26px}.file{grid-template-columns:40px 1fr}.file>:last-child{display:none}}
+
+/* Skeleton loader */
+#skeleton{position:fixed;inset:0;background:var(--bg);z-index:200;transition:opacity .5s,visibility .5s}
+#skeleton.done{opacity:0;visibility:hidden}
+.sk{background:linear-gradient(90deg,#dfe9c6 25%,#eef5d9 50%,#dfe9c6 75%);background-size:200% 100%;animation:shimmer 1.3s infinite linear;border-radius:10px}
+.sk-bar{height:var(--header-h);background:var(--primary);display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+.sk-bar .sk{background:linear-gradient(90deg,rgba(255,255,255,.14) 25%,rgba(255,255,255,.28) 50%,rgba(255,255,255,.14) 75%);background-size:200% 100%}
+.sk-wrap{max-width:1100px;margin:auto;padding:36px 24px}
+.sk-hero{height:240px;border-radius:var(--radius);margin-bottom:28px}
+.sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.sk-card{height:160px;border-radius:var(--radius)}
+@keyframes shimmer{to{background-position:-200% 0}}
+
+/* Reveal (single, gentle) */
+.rv{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}
+.rv.in{opacity:1;transform:none}
+
+@media(max-width:1020px){.nav{display:none}#menu-btn{display:inline-flex}}
+@media(max-width:720px){.two,.foot{grid-template-columns:1fr}.brand small{display:none}.bar{padding:0 16px}.wrap{padding:0 16px}section.block{padding-top:64px}}
+@media(max-width:1020px){.hero-card{grid-template-columns:1fr;padding:36px 28px}.hero-art{min-height:320px;order:2}.hero-right{order:3}.trust{margin-top:28px}}
+@media(max-width:720px){.hero-card{padding:28px 20px;border-radius:20px}#home{padding:20px 0 48px}.c1{right:4px}.c2{left:4px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sk,.ln{animation:none}.rv{opacity:1;transform:none;transition:none}}
+</style>
+</head>
+<body class="locked">
+
+<!-- Skeleton loading screen -->
+<div id="skeleton" aria-hidden="true">
+  <div class="sk-bar"><div class="sk" style="width:190px;height:34px"></div><div class="sk" style="width:36px;height:36px;border-radius:50%"></div></div>
+  <div class="sk-wrap">
+    <div class="sk sk-hero"></div>
+    <div class="sk" style="width:40%;height:26px;margin-bottom:18px"></div>
+    <div class="sk-grid"><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div>
+  </div>
+</div>
+
+<header id="header">
+  <div class="bar">
+    <a href="#home" class="brand">
+      <span class="logo"><i data-lucide="landmark"></i></span>
+      <span><b>SK Project Management</b><small>Sangguniang Kabataan Public Portal</small></span>
+    </a>
+    <ul class="nav" id="nav"></ul>
+    <button id="menu-btn" aria-label="Open menu" aria-expanded="false"><i data-lucide="menu"></i></button>
+  </div>
+</header>
+
+<div id="overlay"></div>
+<aside id="drawer" aria-label="Menu">
+  <div class="drawer-head"><span>Navigation</span><button id="close-btn" aria-label="Close menu"><i data-lucide="x"></i></button></div>
+  <ul class="drawer-nav" id="drawer-nav"></ul>
+</aside>
+
+<main>
+  <!-- HOME -->
+  <section id="home" data-title="Home">
+    <div class="wrap">
+      <div class="hero-card">
+        <div class="hero-left">
+          <h1>Building a Transparent Community <em>Together</em></h1>
+          <p class="lead">Your central source for information about youth projects, activities, plans, implementation, and public reports.</p>
+          <div class="btns">
+            <a class="btn" href="#projects">Explore projects</a>
+            <a class="btn dark" href="../Auth/login.html"><i data-lucide="log-in"></i> Login</a>
+          </div>
+          <div class="trust">
+            <span><i data-lucide="eye"></i> Open records</span>
+            <span><i data-lucide="wallet"></i> Public budget</span>
+            <span><i data-lucide="users"></i> Youth-led</span>
+          </div>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+          <div class="orb"><i data-lucide="landmark"></i></div>
+          <span class="chip c1"><i data-lucide="globe"></i> Open to everyone</span>
+          <span class="chip c2"><i data-lucide="heart-handshake"></i> Community-driven</span>
+        </div>
+
+        <div class="hero-right">
+          <div>
+            <div class="tabs" id="tabs">
+              <button type="button" class="on" aria-label="Projects" aria-pressed="true"><i data-lucide="folder-kanban"></i></button>
+              <button type="button" aria-label="Budget" aria-pressed="false"><i data-lucide="wallet"></i></button>
+              <button type="button" aria-label="Reports" aria-pressed="false"><i data-lucide="file-text"></i></button>
+              <button type="button" aria-label="Announcements" aria-pressed="false"><i data-lucide="megaphone"></i></button>
+            </div>
+            <ul class="flist" id="flist">
+              <li class="on"><button type="button"><i data-lucide="arrow-up-right"></i> Projects &amp; Activities</button><p>Browse youth programs by status. <a href="#projects">Open</a></p></li>
+              <li><button type="button"><i data-lucide="arrow-up-right"></i> Budget Transparency</button><p>See publicly released financial records. <a href="#budget">Open</a></p></li>
+              <li><button type="button"><i data-lucide="arrow-up-right"></i> Reports &amp; Documents</button><p>Read official plans and reports. <a href="#reports">Open</a></p></li>
+              <li><button type="button"><i data-lucide="arrow-up-right"></i> Announcements</button><p>Catch the latest public notices. <a href="#announcements">Open</a></p></li>
+            </ul>
+          </div>
+          <div class="stats">
+            <div><small>public sections</small><b>10</b></div>
+            <div><small>open access</small><b>24/7</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="explore"><div class="wrap">
+    <div class="sec-head rv"><h2>Explore our portal</h2><p>Everything is on this page. Pick a section below or use the menu to jump straight to it.</p></div>
+    <div class="grid" id="features"></div>
+  </div></section>
+
+  <!-- ABOUT -->
+  <section class="band" id="about"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="users"></i></span><div><h2>About the Sangguniang Kabataan</h2><p>Its role, responsibilities, and commitment to youth participation and community development.</p></div></div>
+    <div class="about-grid">
+      <div class="rv">
+        <div class="arow"><span class="ico"><i data-lucide="building-2"></i></span><div><h3>The organization</h3><p>A youth council that represents young people in local governance and opens doors to public service.</p></div></div>
+        <div class="arow"><span class="ico"><i data-lucide="target"></i></span><div><h3>Our purpose</h3><p>Accessible information on youth projects, activities, financial transparency, and implementation.</p></div></div>
+      </div>
+      <div class="about-cards">
+        <div class="mv v rv"><h3><i data-lucide="eye"></i> Vision</h3><p>The official vision statement will be published here.</p></div>
+        <div class="mv m rv"><h3><i data-lucide="flag"></i> Mission</h3><p>The official mission statement will be published here.</p></div>
+        <div class="goals rv"><i data-lucide="list-checks"></i><div><h3>Goals and objectives</h3><p>The organization's official goals and objectives will be presented here.</p></div></div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- TRANSPARENCY -->
+  <section class="band on-dark" id="transparency"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="layout-dashboard"></i></span><div><h2>Project Transparency Board</h2><p>Planning, implementation, and accountability records approved for public disclosure.</p></div></div>
+    <div class="steps rv">
+      <div class="step"><b>1</b><h3>Planning</h3><p>Project is proposed and approved.</p></div>
+      <div class="step"><b>2</b><h3>Implementation</h3><p>Activities are carried out.</p></div>
+      <div class="step"><b>3</b><h3>Monitoring</h3><p>Progress is tracked and shared.</p></div>
+      <div class="step"><b>4</b><h3>Completion</h3><p>Results are reported to the public.</p></div>
+    </div>
+    <div class="board rv">
+      <div class="brow hd"><span>Project</span><span>Stage</span><span>Schedule</span><span>Status</span></div>
+      <div class="brow"><div class="ln" style="width:70%"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:50%"></div><div class="ln" style="width:40%"></div></div>
+      <div class="brow"><div class="ln" style="width:55%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:45%"></div><div class="ln" style="width:60%"></div></div>
+      <div class="empty"><i data-lucide="folder-open"></i><h4>No transparency records yet</h4><p>Nothing has been published. Please check again later.</p></div>
+    </div>
+  </div></section>
+
+  <!-- PROJECTS -->
+  <section class="band" id="projects"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="folder-kanban"></i></span><div><h2>Projects and Activities</h2><p>Browse youth programs, community activities, and development initiatives by status.</p></div></div>
+    <div class="filters rv" data-target="kanban">
+      <button class="on" data-s="all">All projects</button><button data-s="upcoming">Upcoming</button><button data-s="ongoing">Ongoing</button><button data-s="completed">Completed</button>
+    </div>
+    <div class="kanban rv" id="kanban" data-f="all">
+      <div class="col" data-s="upcoming"><h3><i data-lucide="calendar-clock"></i> Upcoming <span>0</span></h3><div class="pcard"><div class="ln" style="width:80%"></div><div class="ln" style="width:55%"></div></div><p class="mini">No upcoming projects yet</p></div>
+      <div class="col" data-s="ongoing"><h3><i data-lucide="loader"></i> Ongoing <span>0</span></h3><div class="pcard"><div class="ln" style="width:70%"></div><div class="ln" style="width:60%"></div></div><p class="mini">No ongoing projects yet</p></div>
+      <div class="col" data-s="completed"><h3><i data-lucide="circle-check"></i> Completed <span>0</span></h3><div class="pcard"><div class="ln" style="width:65%"></div><div class="ln" style="width:75%"></div></div><p class="mini">No completed projects yet</p></div>
+    </div>
+  </div></section>
+
+  <!-- BUDGET -->
+  <section class="band" id="budget"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="wallet"></i></span><div><h2>Budget Transparency</h2><p>Budget documents and financial reports officially released for public viewing.</p></div></div>
+    <div class="stat3 rv">
+      <div class="sc"><span class="t"><i data-lucide="piggy-bank"></i> Total allocation</span><b>&mdash;</b><small>Awaiting publication</small></div>
+      <div class="sc"><span class="t"><i data-lucide="receipt"></i> Funds utilized</span><b>&mdash;</b><small>Awaiting publication</small></div>
+      <div class="sc"><span class="t"><i data-lucide="scale"></i> Remaining balance</span><b>&mdash;</b><small>Awaiting publication</small></div>
+    </div>
+    <div class="panel rv"><h3>Budget breakdown</h3><p>Official financial records will be charted here once published.</p>
+      <div class="chart"><span class="ln" style="height:55%"></span><span class="ln" style="height:80%"></span><span class="ln" style="height:40%"></span><span class="ln" style="height:68%"></span><span class="ln" style="height:30%"></span></div>
+      <div class="empty" style="margin-top:0"><i data-lucide="wallet"></i><h4>No budget records yet</h4><p>There are currently no published budget records.</p></div></div>
+  </div></section>
+
+  <!-- ACCOMPLISHMENTS -->
+  <section class="band" id="accomplishments"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="clipboard-check"></i></span><div><h2>Project Accomplishments</h2><p>Completed projects and initiatives documented by the Sangguniang Kabataan.</p></div></div>
+    <div class="tl rv">
+      <div class="tl-item"><div class="empty" style="margin:0"><i data-lucide="clipboard-list"></i><h4>No accomplishments published yet</h4><p>Completed projects will appear here as a timeline.</p></div></div>
+      <div class="tl-item"><div class="ln" style="width:45%"></div><div class="ln" style="width:85%"></div><div class="ln" style="width:65%"></div></div>
+      <div class="tl-item"><div class="ln" style="width:55%"></div><div class="ln" style="width:75%"></div></div>
+    </div>
+  </div></section>
+
+  <!-- REPORTS -->
+  <section class="band" id="reports"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="file-text"></i></span><div><h2>Reports and Documents</h2><p>Official reports, project plans, financial documents, and other public records.</p></div></div>
+    <div class="tools rv">
+      <label class="search"><i data-lucide="search"></i><input type="search" placeholder="Search documents" aria-label="Search documents"></label>
+      <div class="filters"><button class="on" data-s="all">All</button><button data-s="plans">Plans</button><button data-s="financial">Financial</button><button data-s="reports">Reports</button></div>
+    </div>
+    <div class="files rv">
+      <div class="file"><span class="fi"><i data-lucide="file-text"></i></span><div><div class="ln" style="width:60%"></div><div class="ln" style="width:35%"></div></div><div class="ln" style="width:100%"></div></div>
+      <div class="file"><span class="fi"><i data-lucide="file-spreadsheet"></i></span><div><div class="ln" style="width:50%"></div><div class="ln" style="width:30%"></div></div><div class="ln" style="width:100%"></div></div>
+      <div class="file" style="border:0"><div class="empty" style="grid-column:1/-1;margin:0;width:100%"><i data-lucide="file-text"></i><h4>No documents available</h4><p>There are currently no documents available for public viewing.</p></div></div>
+    </div>
+  </div></section>
+
+  <!-- ANNOUNCEMENTS -->
+  <section class="band on-dark" id="announcements"><div class="wrap ann">
+    <div class="rv">
+      <div class="bh"><span class="bicon"><i data-lucide="megaphone"></i></span><div><h2>Announcements</h2><p>Official notices, updates, and activity announcements.</p></div></div>
+      <div class="ring"><div><i data-lucide="megaphone"></i></div></div>
+    </div>
+    <div class="feed rv">
+      <div class="post"><span class="pi"><i data-lucide="bell-off"></i></span><div><b>No announcements available</b><p style="color:var(--muted);font-size:.9rem">There are currently no published announcements. Please check again later.</p></div></div>
+      <div class="post"><span class="pi"><i data-lucide="bell"></i></span><div class="g"><div class="ln" style="width:60%"></div><div class="ln" style="width:90%"></div></div></div>
+      <div class="post"><span class="pi"><i data-lucide="bell"></i></span><div class="g"><div class="ln" style="width:45%"></div><div class="ln" style="width:80%"></div></div></div>
+    </div>
+  </div></section>
+
+  <!-- CONTACT -->
+  <section class="band" id="contact"><div class="wrap">
+    <div class="bh rv"><span class="bicon"><i data-lucide="phone"></i></span><div><h2>Contact Information</h2><p>Reach the Sangguniang Kabataan for inquiries, concerns, and official communications.</p></div></div>
+    <div class="ct">
+      <div class="ct-card rv"><h3>Office information</h3><p style="opacity:.8">Official details will be provided by the authorized administrators.</p>
+        <div class="crow"><i data-lucide="building"></i><div><small>Office name</small>Not yet provided.</div></div>
+        <div class="crow"><i data-lucide="map-pin"></i><div><small>Office address</small>Not yet provided.</div></div>
+        <div class="crow"><i data-lucide="mail"></i><div><small>Email address</small>Not yet provided.</div></div>
+        <div class="crow"><i data-lucide="phone"></i><div><small>Contact number</small>Not yet provided.</div></div>
+        <div class="crow"><i data-lucide="clock"></i><div><small>Office hours</small>Not yet provided.</div></div>
+      </div>
+      <div class="ct-side rv">
+        <div class="map"><div><i data-lucide="map-pin"></i><p>The office map will appear once an address is provided.</p></div></div>
+        <div class="inq"><div><h3>Send an inquiry</h3><p>Questions, suggestions, or concerns are welcome.</p></div><a class="btn" href="#feedback"><i data-lucide="message-square"></i> Submit feedback</a></div>
+      </div>
+    </div>
+  </div></section>
+
+  <!-- FEEDBACK -->
+  <section class="band" id="feedback"><div class="wrap">
+    <div class="fb rv">
+      <div class="fb-side">
+        <span class="bicon"><i data-lucide="message-square"></i></span>
+        <h2>Feedback and Suggestions</h2>
+        <p>Your opinions help improve community programs, projects, and activities.</p>
+        <ul><li><i data-lucide="user-x"></i> Name and email are optional</li><li><i data-lucide="shield-check"></i> Used only to receive and respond to feedback</li></ul>
+      </div>
+      <div class="fb-form">
+        <form id="feedback-form">
+          <div class="fg"><label for="name">Full name (optional)</label><input id="name" type="text" placeholder="Enter your name"></div>
+          <div class="fg"><label for="email">Email address (optional)</label><input id="email" type="email" placeholder="Enter your email"></div>
+          <div class="fg"><label for="category">Feedback category</label>
+            <select id="category" required><option value="" disabled selected>Select a category</option><option>Suggestion</option><option>Concern</option><option>Question</option><option>Other</option></select></div>
+          <div class="fg"><label for="subject">Subject</label><input id="subject" type="text" placeholder="Enter the subject" required></div>
+          <div class="fg"><label for="message">Your message</label><textarea id="message" placeholder="Write your feedback here..." required></textarea></div>
+          <button class="btn" type="submit" style="background:var(--primary);border-color:var(--primary);color:#fff"><i data-lucide="send"></i> Submit feedback</button>
+        </form>
+      </div>
+    </div>
+  </div></section>
+
+  <div class="cta-band"><div class="wrap"><div class="cta rv"><h2>Stay informed and involved</h2><p>Transparency and community participation play an important role in effective youth governance.</p><a class="btn" href="#announcements"><i data-lucide="megaphone"></i> View announcements</a></div></div></div>
+</main>
+
+<footer>
+  <div class="foot">
+    <div><h3>SK Project Management Portal</h3><p>Accessible information on youth projects, activities, and public reports of the Sangguniang Kabataan.</p></div>
+    <div><h4>Explore</h4><a href="#about">About</a><a href="#projects">Projects</a><a href="#budget">Budget</a><a href="#reports">Reports</a></div>
+    <div><h4>Connect</h4><a href="#announcements">Announcements</a><a href="#contact">Contact</a><a href="#feedback">Feedback</a></div>
+  </div>
+  <div class="copy">&copy; <span id="year"></span> Sangguniang Kabataan. All rights reserved.</div>
+</footer>
+
+<button id="top" aria-label="Back to top"><i data-lucide="arrow-up"></i></button>
+
+<script>
+const pages=[
+  ["home","Home","house"],["about","About","users"],["transparency","Transparency","layout-dashboard"],
+  ["projects","Projects","folder-kanban"],["budget","Budget","wallet"],["accomplishments","Accomplishments","clipboard-check"],
+  ["reports","Reports","file-text"],["announcements","Announcements","megaphone"],["contact","Contact","phone"],["feedback","Feedback","message-square"]
+];
+const link=(p,cls)=>`<li><a href="#${p[0]}" data-id="${p[0]}"><i data-lucide="${p[2]}"></i>${p[1]}</a></li>`;
+document.getElementById("nav").innerHTML=pages.map(link).join("");
+document.getElementById("drawer-nav").innerHTML=pages.map(link).join("");
+
+const features=[
+  ["layout-dashboard","Project Transparency","Project information and transparency initiatives.","transparency"],
+  ["folder-kanban","Projects & Activities","Officially published projects, programs, and activities.","projects"],
+  ["wallet","Budget Transparency","Publicly released financial information.","budget"],
+  ["clipboard-check","Project Accomplishments","Completed projects and documented initiatives.","accomplishments"],
+  ["file-text","Reports & Documents","Official reports, plans, and public documents.","reports"],
+  ["message-square","Community Feedback","Share your suggestions and concerns.","feedback"]
+];
+document.getElementById("features").innerHTML=features.map(f=>`<a class="card rv" href="#${f[3]}"><span class="ico"><i data-lucide="${f[0]}"></i></span><h3>${f[1]}</h3><p>${f[2]}</p></a>`).join("");
+
+document.getElementById("year").textContent=new Date().getFullYear();
+if(window.lucide)lucide.createIcons();
+
+// Drawer
+const drawer=document.getElementById("drawer"),overlay=document.getElementById("overlay"),menuBtn=document.getElementById("menu-btn");
+function setMenu(open){drawer.classList.toggle("open",open);overlay.classList.toggle("open",open);menuBtn.setAttribute("aria-expanded",open);document.body.classList.toggle("locked",open)}
+menuBtn.onclick=()=>setMenu(true);
+document.getElementById("close-btn").onclick=()=>setMenu(false);
+overlay.onclick=()=>setMenu(false);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")setMenu(false)});
+document.querySelectorAll("#drawer-nav a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));
+window.addEventListener("resize",()=>{if(innerWidth>1020)setMenu(false)});
+
+// Scroll spy
+const links=document.querySelectorAll("#nav a,#drawer-nav a");
+const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>{const on=a.dataset.id===e.target.id;a.classList.toggle("active",on);on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")})}})},{rootMargin:"-45% 0px -50% 0px"});
+pages.forEach(p=>{const el=document.getElementById(p[0]);if(el)spy.observe(el)});
+
+// Back to top
+const topBtn=document.getElementById("top");
+addEventListener("scroll",()=>topBtn.classList.toggle("show",scrollY>600),{passive:true});
+topBtn.onclick=()=>scrollTo({top:0,behavior:"smooth"});
+
+// Filters (projects board + report chips)
+document.querySelectorAll(".filters").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+  if(g.dataset.target)document.getElementById(g.dataset.target).dataset.f=b.dataset.s}));
+
+// Feedback form
+document.getElementById("feedback-form").addEventListener("submit",e=>{
+  e.preventDefault();const f=e.target;let s=f.querySelector(".status");
+  if(!s){s=document.createElement("p");s.className="status";s.setAttribute("role","status");f.appendChild(s)}
+  s.innerHTML='<i data-lucide="circle-check"></i><span>Thank you! Your feedback was received. Connect a backend (Formspree, Google Forms, etc.) to store submissions.</span>';
+  if(window.lucide)lucide.createIcons();f.reset()});
+
+// Reveal on scroll
+const rv=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");rv.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll(".rv").forEach(el=>rv.observe(el));
+
+// Hero tabs
+const fl=document.querySelectorAll("#flist li"),tb=document.querySelectorAll("#tabs button");
+function pick(i){fl.forEach((l,n)=>l.classList.toggle("on",n===i));tb.forEach((t,n)=>{t.classList.toggle("on",n===i);t.setAttribute("aria-pressed",n===i)})}
+tb.forEach((t,n)=>t.onclick=()=>pick(n));
+fl.forEach((l,n)=>l.querySelector("button").onclick=()=>pick(n));
+
+// Remove skeleton after load
+const sk=document.getElementById("skeleton");
+const minWait=new Promise(r=>setTimeout(r,1300));
+const loaded=document.readyState==="complete"?Promise.resolve():new Promise(r=>addEventListener("load",r));
+Promise.all([minWait,loaded]).then(()=>{sk.classList.add("done");document.body.classList.remove("locked");setTimeout(()=>sk.remove(),600)});
+</script>
+</body>
+</html>
