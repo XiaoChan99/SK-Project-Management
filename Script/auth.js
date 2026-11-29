@@ -4,7 +4,7 @@ const AUTH_CONFIG = {
     demo: true,                        // set to false once a backend exists
     loginUrl: "login.html",
     resetUrl: "reset-password.html",
-    homeAfterLogin: "account-management.html"   // switch to "../Admin/dashboard.html" when module 3 is built
+    homeAfterLogin: "../Admin/dashboard.html"
 };
 
 // ---- Backend hook (replace with fetch() to your API) ----
