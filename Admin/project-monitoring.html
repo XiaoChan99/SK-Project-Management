@@ -22,12 +22,23 @@
           <h1>Project Monitoring</h1>
           <p>Track milestone completion, field inspection notes, and transparency board readiness.</p>
         </div>
+        <div class="banner-actions">
+          <button type="button" class="btn" data-toast="Inspection log form opened (demo)."><i data-lucide="clipboard-check"></i> Log Inspection</button>
+        </div>
       </section>
+
+      <section class="stats-grid">
+        <div class="stat-card"><div class="top"><span>Tracked Projects</span><i data-lucide="gauge"></i></div><b>3</b><small>Active implementation</small></div>
+        <div class="stat-card"><div class="top"><span>Avg. Completion</span><i data-lucide="trending-up"></i></div><b>53%</b><small>Across tracked milestones</small></div>
+        <div class="stat-card"><div class="top"><span>Last Inspection</span><i data-lucide="clipboard-check"></i></div><b>Nov 26</b><small>Sports League field visit</small></div>
+        <div class="stat-card"><div class="top"><span>Next Milestone</span><i data-lucide="flag"></i></div><b>Dec 18</b><small>Sports League finals</small></div>
+      </section>
+
 
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="gauge"></i> Active Implementation Milestones</h2></div>
         <div class="table-wrap">
-          <table>
+          <table data-actions="view">
             <thead>
               <tr><th>Project</th><th>Current Phase</th><th>Completion</th><th>Last Inspection</th><th>State</th></tr>
             </thead>

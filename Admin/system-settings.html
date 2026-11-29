@@ -25,13 +25,28 @@
       </section>
 
       <section class="panel">
-        <div class="panel-head"><h2><i data-lucide="sliders"></i> General Portal Configuration</h2></div>
-        <form onsubmit="event.preventDefault(); alert('Example settings saved.');">
-          <div class="fg"><label for="s-brgy">Barangay &amp; SK Council Name</label><input id="s-brgy" type="text" value="Sangguniang Kabataan &mdash; Barangay Poblacion" required></div>
-          <div class="fg"><label for="s-fy">Active Fiscal Year</label><input id="s-fy" type="text" value="2026" required></div>
-          <div class="fg"><label for="s-email">Official Contact Email</label><input id="s-email" type="email" value="sk.poblacion@barangay.gov.ph" required></div>
-          <div class="fg"><label for="s-addr">SK Office Address</label><input id="s-addr" type="text" value="2nd Floor, Barangay Hall Complex, Poblacion" required></div>
+        <div class="panel-head"><h2><i data-lucide="sliders-horizontal"></i> General Portal Configuration</h2></div>
+        <form class="admin-form" data-msg="Configuration saved." data-reset="off">
+          <div class="form-grid">
+            <div class="fg full"><label for="s-brgy">Barangay &amp; SK Council Name</label><input id="s-brgy" type="text" value="Sangguniang Kabataan &mdash; Barangay Poblacion" required></div>
+            <div class="fg"><label for="s-fy">Active Fiscal Year</label><input id="s-fy" type="text" value="2026" required></div>
+            <div class="fg"><label for="s-email">Official Contact Email</label><input id="s-email" type="email" value="sk.poblacion@barangay.gov.ph" required></div>
+            <div class="fg full"><label for="s-addr">SK Office Address</label><input id="s-addr" type="text" value="2nd Floor, Barangay Hall Complex, Poblacion" required></div>
+          </div>
           <button type="submit" class="btn dark"><i data-lucide="check"></i> Save Configuration</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="monitor-check"></i> Transparency Board Display</h2></div>
+        <form class="admin-form" data-msg="Display options saved." data-reset="off">
+          <div class="switch-list">
+            <div class="switch-row"><div><b>Show budget figures publicly</b><small>Display allocations and utilization on the public site.</small></div><label class="switch"><input type="checkbox" checked aria-label="Show budget figures publicly"><span></span></label></div>
+            <div class="switch-row"><div><b>Accept community feedback</b><small>Let residents submit suggestions and concerns.</small></div><label class="switch"><input type="checkbox" checked aria-label="Accept community feedback"><span></span></label></div>
+            <div class="switch-row"><div><b>Auto-publish approved documents</b><small>Move reviewed documents to the public repository automatically.</small></div><label class="switch"><input type="checkbox" aria-label="Auto-publish approved documents"><span></span></label></div>
+            <div class="switch-row"><div><b>Email alerts for new feedback</b><small>Notify the SK Secretary when a submission arrives.</small></div><label class="switch"><input type="checkbox" checked aria-label="Email alerts for new feedback"><span></span></label></div>
+          </div>
+          <button type="submit" class="btn dark" style="margin-top:14px"><i data-lucide="check"></i> Save Display Options</button>
         </form>
       </section>
     </div>

@@ -22,13 +22,23 @@
           <h1>Announcements Management</h1>
           <p>Publish notices for Katipunan ng Kabataan assemblies, tryouts, and youth registrations.</p>
         </div>
+        <div class="banner-actions">
+          <a href="#post-notice" class="btn"><i data-lucide="plus"></i> New Notice</a>
+        </div>
       </section>
+
+      <section class="stats-grid">
+        <div class="stat-card"><div class="top"><span>Total Notices</span><i data-lucide="bell"></i></div><b>3</b><small>Active &amp; recent</small></div>
+        <div class="stat-card"><div class="top"><span>Published</span><i data-lucide="circle-check"></i></div><b>2</b><small>Visible on the public site</small></div>
+        <div class="stat-card"><div class="top"><span>Scheduled</span><i data-lucide="calendar-clock"></i></div><b>1</b><small>Goes live Dec 02, 2026</small></div>
+      </section>
+
 
       <div class="two">
         <section class="panel">
           <div class="panel-head"><h2><i data-lucide="bell"></i> Active &amp; Recent Notices</h2></div>
           <div class="table-wrap">
-            <table>
+            <table data-actions="view,edit,delete">
               <thead>
                 <tr><th>Title</th><th>Date</th><th>Visibility</th></tr>
               </thead>
@@ -41,9 +51,9 @@
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="post-notice">
           <div class="panel-head"><h2><i data-lucide="send"></i> Post Announcement</h2></div>
-          <form onsubmit="event.preventDefault(); alert('Example announcement saved.');">
+          <form class="admin-form" data-msg="Announcement saved.">
             <div class="fg"><label for="a-title">Headline</label><input id="a-title" type="text" placeholder="e.g., Youth Volunteer Call" required></div>
             <div class="fg"><label for="a-body">Message</label><textarea id="a-body" placeholder="Write notice details, venue, and schedule..."></textarea></div>
             <button type="submit" class="btn dark"><i data-lucide="megaphone"></i> Publish Notice</button>

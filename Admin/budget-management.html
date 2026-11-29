@@ -22,6 +22,9 @@
           <h1>Budget Management</h1>
           <p>Monitor SK fund allocations, disbursements, and remaining balances per program area.</p>
         </div>
+        <div class="banner-actions">
+          <button type="button" class="btn" data-toast="Budget ledger export started (demo)."><i data-lucide="download"></i> Export Ledger</button>
+        </div>
       </section>
 
       <section class="stats-grid">
@@ -33,15 +36,15 @@
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="coins"></i> Program Allocation Ledger</h2></div>
         <div class="table-wrap">
-          <table>
+          <table data-actions="view">
             <thead>
-              <tr><th>Budget Line</th><th>Allocated</th><th>Utilized</th><th>Balance</th><th>Status</th></tr>
+              <tr><th>Budget Line</th><th>Allocated</th><th>Utilized</th><th>Balance</th><th>Utilization</th><th>Status</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>Youth Sports &amp; Recreation</strong></td><td>&#8369;250,000</td><td>&#8369;180,000</td><td>&#8369;70,000</td><td><span class="badge warn">Active</span></td></tr>
-              <tr><td><strong>Education, Scholarships &amp; ICT</strong></td><td>&#8369;300,000</td><td>&#8369;217,500</td><td>&#8369;82,500</td><td><span class="badge ok">Published</span></td></tr>
-              <tr><td><strong>Environment, Health &amp; DRRM</strong></td><td>&#8369;200,000</td><td>&#8369;110,000</td><td>&#8369;90,000</td><td><span class="badge ok">Published</span></td></tr>
-              <tr><td><strong>Council Operations &amp; Assemblies</strong></td><td>&#8369;100,000</td><td>&#8369;35,000</td><td>&#8369;65,000</td><td><span class="badge info">Within Limit</span></td></tr>
+              <tr><td><strong>Youth Sports &amp; Recreation</strong></td><td>&#8369;250,000</td><td>&#8369;180,000</td><td>&#8369;70,000</td><td><div class="progress-bar"><span style="width:72%"></span></div></td><td><span class="badge warn">Active</span></td></tr>
+              <tr><td><strong>Education, Scholarships &amp; ICT</strong></td><td>&#8369;300,000</td><td>&#8369;217,500</td><td>&#8369;82,500</td><td><div class="progress-bar"><span style="width:72.5%"></span></div></td><td><span class="badge ok">Published</span></td></tr>
+              <tr><td><strong>Environment, Health &amp; DRRM</strong></td><td>&#8369;200,000</td><td>&#8369;110,000</td><td>&#8369;90,000</td><td><div class="progress-bar"><span style="width:55%"></span></div></td><td><span class="badge ok">Published</span></td></tr>
+              <tr><td><strong>Council Operations &amp; Assemblies</strong></td><td>&#8369;100,000</td><td>&#8369;35,000</td><td>&#8369;65,000</td><td><div class="progress-bar"><span style="width:35%"></span></div></td><td><span class="badge info">Within Limit</span></td></tr>
             </tbody>
           </table>
         </div>

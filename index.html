@@ -1,8 +1,8 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="bg.jpeg" type="image/jpeg">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SK Project Management Portal</title>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -20,7 +20,7 @@ i[data-lucide],svg.lucide{width:22px;height:22px;flex-shrink:0}
 #header{position:fixed;top:0;left:0;right:0;z-index:50;height:var(--header-h);background:rgba(34,88,8,.96);backdrop-filter:blur(10px);color:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18)}
 .bar{max-width:1200px;margin:auto;height:100%;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brand{display:flex;align-items:center;gap:12px;color:#fff}
-.logo{width:42px;height:42px;border-radius:50%;background:var(--accent);color:var(--primary-dark);display:grid;place-items:center}
+.logos{display:flex;align-items:center;gap:6px;flex-shrink:0}.logo-img{width:42px;height:42px;border-radius:50%;background:#fff;object-fit:contain;padding:3px;display:block;flex-shrink:0;box-shadow:0 0 0 2px rgba(182,212,85,.45)}.logo-img.seal{padding:0;object-fit:cover}.foot-brand{display:flex;gap:8px;margin-bottom:12px}.foot-brand .logo-img{width:52px;height:52px}
 .brand b{display:block;font-size:1.05rem;line-height:1.2}
 .brand small{font-size:.76rem;opacity:.85}
 .nav{display:flex;gap:2px;list-style:none}
@@ -89,6 +89,24 @@ section.block{padding:84px 0 20px}
 .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 24px;border-radius:999px;font-weight:600;border:2px solid var(--accent);background:var(--accent);color:var(--primary-dark);cursor:pointer;font-size:1rem;font-family:inherit;transition:.2s}
 .btn:hover{transform:translateY(-2px);filter:brightness(1.06)}
+
+/* Hero photo background + glass card (Home only) */
+#home{isolation:isolate;--glass:.72;padding:48px 0 80px}
+.hero-bg{position:absolute;inset:0;z-index:-1;overflow:hidden;background:var(--primary-dark)}
+.hero-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 28%;filter:saturate(1.2) contrast(1.05) blur(3px);transform:scale(1.1);animation:heroDrift 30s ease-in-out infinite alternate}
+.hero-bg::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(135deg,rgba(81,129,35,.72),rgba(34,88,8,.80) 55%,rgba(12,24,5,.90))}
+.hero-bg::after{content:"";position:absolute;inset:0;z-index:2;background:radial-gradient(circle at 18% 20%,rgba(182,212,85,.28),transparent 45%),radial-gradient(circle at 85% 90%,rgba(182,212,85,.18),transparent 50%),linear-gradient(to bottom,transparent 70%,rgba(12,24,5,.35))}
+@keyframes heroDrift{from{transform:scale(1.1) translate3d(0,0,0)}to{transform:scale(1.18) translate3d(-1.5%,-1%,0)}}
+#home .hero-card{background:rgba(250,252,242,var(--glass));-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);border:1px solid rgba(255,255,255,.55);box-shadow:0 30px 80px rgba(6,14,2,.45),inset 0 1px 0 rgba(255,255,255,.65)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#home .hero-card{background:rgba(250,252,242,.94)}}
+#home .hero-left .lead,#home .flist button,#home .flist li p,#home .stats small{color:#33432a}
+#home .flist li.on button{color:var(--primary-dark)}
+#home .trust{color:#4b5d3e}
+#home .tabs button{background:rgba(255,255,255,.75)}
+#home .tabs button.on{background:var(--primary)}
+#home .chip{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+@media(max-width:720px){#home{padding:24px 0 56px;--glass:.8}.hero-bg img{object-position:50% 20%}}
+@media(prefers-reduced-motion:reduce){.hero-bg img{animation:none}}
 .btn i{width:18px;height:18px}
 
 /* Cards */
@@ -297,7 +315,7 @@ footer a:hover{color:var(--accent)}
 <header id="header">
   <div class="bar">
     <a href="#home" class="brand">
-      <span class="logo"><i data-lucide="landmark"></i></span>
+      <span class="logos"><img class="logo-img seal" src="bg.jpeg" alt="Barangay Cabuloan seal"></span>
       <span><b>SK Project Management</b><small>Sangguniang Kabataan Public Portal</small></span>
     </a>
     <ul class="nav" id="nav"></ul>
@@ -314,6 +332,7 @@ footer a:hover{color:var(--accent)}
 <main>
   <!-- HOME -->
   <section id="home" data-title="Home">
+    <div class="hero-bg" aria-hidden="true"><img src="background.jpeg" alt="" fetchpriority="high"></div>
     <div class="wrap">
       <div class="hero-card">
         <div class="hero-left">
@@ -507,7 +526,7 @@ footer a:hover{color:var(--accent)}
 
 <footer>
   <div class="foot">
-    <div><h3>SK Project Management Portal</h3><p>Accessible information on youth projects, activities, and public reports of the Sangguniang Kabataan.</p></div>
+    <div><div class="foot-brand"><img class="logo-img seal" src="bg.jpeg" alt="Barangay Cabuloan seal"></div><h3>SK Project Management Portal</h3><p>Accessible information on youth projects, activities, and public reports of the Sangguniang Kabataan.</p></div>
     <div><h4>Explore</h4><a href="#about">About</a><a href="#projects">Projects</a><a href="#budget">Budget</a><a href="#reports">Reports</a></div>
     <div><h4>Connect</h4><a href="#announcements">Announcements</a><a href="#contact">Contact</a><a href="#feedback">Feedback</a></div>
   </div>

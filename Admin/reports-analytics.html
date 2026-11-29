@@ -22,6 +22,9 @@
           <h1>Reports &amp; Analytics</h1>
           <p>Evaluate program reach, quarterly budget absorption, and transparency engagement.</p>
         </div>
+        <div class="banner-actions">
+          <button type="button" class="btn" data-print><i data-lucide="printer"></i> Print / Save PDF</button><button type="button" class="btn outline" data-toast="CSV export started (demo)."><i data-lucide="download"></i> Export CSV</button>
+        </div>
       </section>
 
       <section class="stats-grid">
@@ -30,10 +33,22 @@
         <div class="stat-card"><div class="top"><span>Youth Turnout Rate</span><i data-lucide="trending-up"></i></div><b>79%</b><small>Registered KK members</small></div>
       </section>
 
+
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="chart-column"></i> Cumulative Budget Absorption (FY 2026)</h2></div>
+        <div class="col-chart" role="img" aria-label="Cumulative budget absorption by quarter: Q1 18%, Q2 36%, Q3 54%, Q4 to date 63.8%">
+          <div class="col"><span>18%</span><div class="bar-fill" style="height:18%"></div></div>
+          <div class="col"><span>36%</span><div class="bar-fill" style="height:36%"></div></div>
+          <div class="col"><span>54%</span><div class="bar-fill" style="height:54%"></div></div>
+          <div class="col"><span>63.8%</span><div class="bar-fill" style="height:63.8%"></div></div>
+        </div>
+        <div class="col-labels"><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4 to date</span></div>
+      </section>
+
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="pie-chart"></i> Committee Performance Summary</h2></div>
         <div class="table-wrap">
-          <table>
+          <table data-tools="off">
             <thead>
               <tr><th>Committee</th><th>Projects</th><th>Budget Absorption</th><th>Beneficiaries</th></tr>
             </thead>

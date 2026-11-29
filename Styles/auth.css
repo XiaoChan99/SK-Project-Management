@@ -12,6 +12,7 @@ svg.lucide,i[data-lucide]{width:20px;height:20px;flex-shrink:0}
 .auth-brand::after{content:"";position:absolute;width:340px;height:340px;right:-120px;bottom:-120px;border-radius:50%;border:40px solid rgba(182,212,85,.18);box-shadow:0 0 0 40px rgba(182,212,85,.08)}
 .brand-badge{width:54px;height:54px;border-radius:50%;background:var(--lime);color:var(--g900);display:grid;place-items:center}
 .brand-badge svg{width:28px;height:28px}
+.brand-logos{display:flex;gap:8px;align-items:center}.brand-logos .brand-badge{background:#fff;overflow:hidden;box-shadow:0 0 0 2px rgba(182,212,85,.55)}.brand-badge img{width:100%;height:100%;object-fit:contain;padding:3px;display:block}.brand-badge img.seal{padding:0;object-fit:cover}
 .auth-brand h2{font-size:1.4rem;line-height:1.25}
 .auth-brand p{opacity:.9;font-size:.95rem}
 .auth-features{list-style:none;display:grid;gap:12px;margin-top:8px;position:relative;z-index:1}

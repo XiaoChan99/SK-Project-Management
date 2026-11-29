@@ -22,13 +22,24 @@
           <h1>Project Management</h1>
           <p>Create, edit, and organize Sangguniang Kabataan programs and community activities.</p>
         </div>
+        <div class="banner-actions">
+          <a href="#add-project" class="btn"><i data-lucide="plus"></i> New Project</a>
+        </div>
       </section>
+
+      <section class="stats-grid">
+        <div class="stat-card"><div class="top"><span>Total Projects</span><i data-lucide="folder-kanban"></i></div><b>14</b><small>FY 2026 program list</small></div>
+        <div class="stat-card"><div class="top"><span>Ongoing</span><i data-lucide="loader"></i></div><b>5</b><small>Currently being implemented</small></div>
+        <div class="stat-card"><div class="top"><span>Upcoming</span><i data-lucide="calendar-clock"></i></div><b>4</b><small>Scheduled to start</small></div>
+        <div class="stat-card"><div class="top"><span>Completed</span><i data-lucide="circle-check"></i></div><b>5</b><small>Liquidated &amp; reported</small></div>
+      </section>
+
 
       <div class="two">
         <section class="panel">
           <div class="panel-head"><h2><i data-lucide="list"></i> Registered SK Projects</h2></div>
           <div class="table-wrap">
-            <table>
+            <table data-actions="view,edit,delete">
               <thead>
                 <tr><th>Project Title</th><th>Schedule</th><th>Allocation</th><th>Status</th></tr>
               </thead>
@@ -42,9 +53,9 @@
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="add-project">
           <div class="panel-head"><h2><i data-lucide="folder-plus"></i> Add New Project</h2></div>
-          <form onsubmit="event.preventDefault(); alert('Example project entry queued.');">
+          <form class="admin-form" data-msg="Project entry queued.">
             <div class="fg"><label for="p-name">Project Name</label><input id="p-name" type="text" placeholder="e.g., Barangay Youth Book Drive" required></div>
             <div class="fg"><label for="p-cat">Committee</label>
               <select id="p-cat"><option>Education &amp; Youth</option><option>Sports &amp; Recreation</option><option>Environment &amp; DRRM</option><option>Health &amp; Governance</option></select>

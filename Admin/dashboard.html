@@ -27,6 +27,14 @@
         </div>
       </section>
 
+
+      <section class="quick-grid" aria-label="Quick actions">
+        <a class="quick" href="project-management.html#add-project"><span class="qi"><i data-lucide="folder-plus"></i></span><span><b>New Project</b><small>Register an SK program</small></span></a>
+        <a class="quick" href="announcements.html#post-notice"><span class="qi"><i data-lucide="megaphone"></i></span><span><b>Post Announcement</b><small>Notify the community</small></span></a>
+        <a class="quick" href="documentation.html#upload-doc"><span class="qi"><i data-lucide="file-up"></i></span><span><b>Upload Document</b><small>Resolutions &amp; reports</small></span></a>
+        <a class="quick" href="feedback-management.html"><span class="qi"><i data-lucide="inbox"></i></span><span><b>Review Feedback</b><small>6 open submissions</small></span></a>
+      </section>
+
       <section class="stats-grid">
         <div class="stat-card">
           <div class="top"><span>Total SK Projects</span><i data-lucide="folder-kanban"></i></div>
@@ -56,7 +64,7 @@
           <a href="project-monitoring.html" class="btn dark sm">View Monitoring</a>
         </div>
         <div class="table-wrap">
-          <table>
+          <table data-actions="view" data-tools="off">
             <thead>
               <tr><th>Project</th><th>Committee</th><th>Budget</th><th>Progress</th><th>Status</th></tr>
             </thead>
@@ -85,6 +93,37 @@
             </tbody>
           </table>
         </div>
+      </section>
+
+      <div class="two">
+        <section class="panel">
+          <div class="panel-head"><h2><i data-lucide="chart-no-axes-column"></i> Budget Utilization by Program</h2><a href="budget-management.html" class="btn dark sm">Open Budget</a></div>
+          <div class="hbars">
+            <div class="hbar"><div class="hrow"><span>Youth Sports &amp; Recreation</span><span>&#8369;180,000 / &#8369;250,000 &bull; 72%</span></div><div class="progress-bar"><span style="width:72%"></span></div></div>
+            <div class="hbar"><div class="hrow"><span>Education, Scholarships &amp; ICT</span><span>&#8369;217,500 / &#8369;300,000 &bull; 72.5%</span></div><div class="progress-bar"><span style="width:72.5%"></span></div></div>
+            <div class="hbar"><div class="hrow"><span>Environment, Health &amp; DRRM</span><span>&#8369;110,000 / &#8369;200,000 &bull; 55%</span></div><div class="progress-bar"><span style="width:55%"></span></div></div>
+            <div class="hbar"><div class="hrow"><span>Council Operations &amp; Assemblies</span><span>&#8369;35,000 / &#8369;100,000 &bull; 35%</span></div><div class="progress-bar"><span style="width:35%"></span></div></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2><i data-lucide="calendar-clock"></i> Upcoming Dates</h2></div>
+          <ul class="timeline">
+            <li><b>Holiday Sports Championship notice</b><small>Dec 02, 2026 &bull; Scheduled announcement</small></li>
+            <li><b>SK Livelihood &amp; Barista Training</b><small>Dec 10, 2026 &bull; Program start</small></li>
+            <li><b>Inter-Sitio Youth Sports League finals</b><small>Dec 18, 2026 &bull; Project end</small></li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="history"></i> Recent Activity</h2></div>
+        <ul class="feed">
+          <li><span class="ic"><i data-lucide="megaphone"></i></span><span><b>Q4 Katipunan ng Kabataan Assembly notice was published</b><small>Nov 28, 2026 &bull; Announcements</small></span></li>
+          <li><span class="ic"><i data-lucide="message-square"></i></span><span><b>New suggestion received from Jessa Marie Flores</b><small>Nov 27, 2026 &bull; Feedback</small></span></li>
+          <li><span class="ic"><i data-lucide="activity"></i></span><span><b>Inspection logged for Inter-Sitio Youth Sports League (75%)</b><small>Nov 26, 2026 &bull; Monitoring</small></span></li>
+          <li><span class="ic"><i data-lucide="file-text"></i></span><span><b>2027 Proposed CBYDP Supplemental Draft filed for review</b><small>Nov 25, 2026 &bull; Documentation</small></span></li>
+        </ul>
       </section>
     </div>
   </main>

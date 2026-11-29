@@ -22,12 +22,22 @@
           <h1>Documentation &amp; Resolutions</h1>
           <p>Maintain SK resolutions, Annual Barangay Youth Investment Plans (ABYIP), and liquidation files.</p>
         </div>
+        <div class="banner-actions">
+          <a href="#upload-doc" class="btn"><i data-lucide="file-up"></i> Upload Document</a>
+        </div>
       </section>
+
+      <section class="stats-grid">
+        <div class="stat-card"><div class="top"><span>Total Documents</span><i data-lucide="folder-open"></i></div><b>4</b><small>In the repository</small></div>
+        <div class="stat-card"><div class="top"><span>Public</span><i data-lucide="globe"></i></div><b>3</b><small>Visible on the transparency board</small></div>
+        <div class="stat-card"><div class="top"><span>Under Review</span><i data-lucide="clock"></i></div><b>1</b><small>Awaiting council approval</small></div>
+      </section>
+
 
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="folder-open"></i> Document Repository</h2></div>
         <div class="table-wrap">
-          <table>
+          <table data-actions="download,edit,delete">
             <thead>
               <tr><th>Document Title</th><th>Type</th><th>Reference</th><th>Date Filed</th><th>Status</th></tr>
             </thead>
@@ -39,6 +49,20 @@
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section class="panel" id="upload-doc">
+        <div class="panel-head"><h2><i data-lucide="file-up"></i> Upload Document</h2></div>
+        <form class="admin-form" data-msg="Document queued for upload (demo).">
+          <div class="form-grid">
+            <div class="fg"><label for="d-title">Document title</label><input id="d-title" type="text" placeholder="e.g., Q4 Liquidation Report" required></div>
+            <div class="fg"><label for="d-type">Type</label><select id="d-type"><option>Resolution</option><option>Plan</option><option>Financial</option><option>Report</option><option>Draft</option></select></div>
+            <div class="fg"><label for="d-ref">Reference no.</label><input id="d-ref" type="text" placeholder="e.g., SK-RES-2026-09"></div>
+            <div class="fg"><label for="d-vis">Visibility</label><select id="d-vis"><option>Public</option><option>Under Review</option></select></div>
+            <div class="fg full"><label class="dropzone"><i data-lucide="upload-cloud"></i><br><span>Click to choose a PDF or DOCX file</span><input type="file" accept=".pdf,.doc,.docx"></label></div>
+          </div>
+          <button type="submit" class="btn dark"><i data-lucide="upload"></i> Upload</button>
+        </form>
       </section>
     </div>
   </main>

@@ -1,8 +1,8 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="bg.jpeg" type="image/jpeg">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SK Project Management Portal</title>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -20,7 +20,7 @@ i[data-lucide],svg.lucide{width:22px;height:22px;flex-shrink:0}
 #header{position:fixed;top:0;left:0;right:0;z-index:50;height:var(--header-h);background:rgba(34,88,8,.96);backdrop-filter:blur(10px);color:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18)}
 .bar{max-width:1200px;margin:auto;height:100%;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brand{display:flex;align-items:center;gap:12px;color:#fff}
-.logo{width:42px;height:42px;border-radius:50%;background:var(--accent);color:var(--primary-dark);display:grid;place-items:center}
+.logos{display:flex;align-items:center;gap:6px;flex-shrink:0}.logo-img{width:42px;height:42px;border-radius:50%;background:#fff;object-fit:contain;padding:3px;display:block;flex-shrink:0;box-shadow:0 0 0 2px rgba(182,212,85,.45)}.logo-img.seal{padding:0;object-fit:cover}.foot-brand{display:flex;gap:8px;margin-bottom:12px}.foot-brand .logo-img{width:52px;height:52px}
 .brand b{display:block;font-size:1.05rem;line-height:1.2}
 .brand small{font-size:.76rem;opacity:.85}
 .nav{display:flex;gap:2px;list-style:none}
@@ -297,7 +297,7 @@ footer a:hover{color:var(--accent)}
 <header id="header">
   <div class="bar">
     <a href="#home" class="brand">
-      <span class="logo"><i data-lucide="landmark"></i></span>
+      <span class="logos"><img class="logo-img seal" src="bg.jpeg" alt="Barangay Cabuloan seal"></span>
       <span><b>SK Project Management</b><small>Sangguniang Kabataan Public Portal</small></span>
     </a>
     <ul class="nav" id="nav"></ul>
@@ -507,7 +507,7 @@ footer a:hover{color:var(--accent)}
 
 <footer>
   <div class="foot">
-    <div><h3>SK Project Management Portal</h3><p>Accessible information on youth projects, activities, and public reports of the Sangguniang Kabataan.</p></div>
+    <div><div class="foot-brand"><img class="logo-img seal" src="bg.jpeg" alt="Barangay Cabuloan seal"></div><h3>SK Project Management Portal</h3><p>Accessible information on youth projects, activities, and public reports of the Sangguniang Kabataan.</p></div>
     <div><h4>Explore</h4><a href="#about">About</a><a href="#projects">Projects</a><a href="#budget">Budget</a><a href="#reports">Reports</a></div>
     <div><h4>Connect</h4><a href="#announcements">Announcements</a><a href="#contact">Contact</a><a href="#feedback">Feedback</a></div>
   </div>

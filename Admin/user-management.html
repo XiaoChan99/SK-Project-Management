@@ -22,12 +22,22 @@
           <h1>User Management</h1>
           <p>Manage SK officials, committee leads, and secretariat accounts with role access.</p>
         </div>
+        <div class="banner-actions">
+          <a href="#invite-user" class="btn"><i data-lucide="user-plus"></i> Invite User</a>
+        </div>
       </section>
+
+      <section class="stats-grid">
+        <div class="stat-card"><div class="top"><span>Total Accounts</span><i data-lucide="users"></i></div><b>4</b><small>SK officials &amp; staff</small></div>
+        <div class="stat-card"><div class="top"><span>Active</span><i data-lucide="user-check"></i></div><b>3</b><small>Can sign in now</small></div>
+        <div class="stat-card"><div class="top"><span>Pending Invites</span><i data-lucide="mail"></i></div><b>1</b><small>Awaiting acceptance</small></div>
+      </section>
+
 
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="user-cog"></i> SK Portal Accounts</h2></div>
         <div class="table-wrap">
-          <table>
+          <table data-actions="edit,delete">
             <thead>
               <tr><th>Name</th><th>Role</th><th>Email</th><th>Status</th></tr>
             </thead>
@@ -39,6 +49,18 @@
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section class="panel" id="invite-user">
+        <div class="panel-head"><h2><i data-lucide="user-plus"></i> Invite New User</h2></div>
+        <form class="admin-form" data-msg="Invitation sent (demo).">
+          <div class="form-grid">
+            <div class="fg"><label for="u-name">Full name</label><input id="u-name" type="text" placeholder="e.g., Maria Santos" required></div>
+            <div class="fg"><label for="u-email">Email</label><input id="u-email" type="email" placeholder="name@skportal.local" required></div>
+            <div class="fg"><label for="u-role">Role</label><select id="u-role"><option>SK Kagawad (Project Monitor)</option><option>SK Secretary (Docs &amp; Notices)</option><option>SK Treasurer (Budget Editor)</option><option>Viewer</option></select></div>
+          </div>
+          <button type="submit" class="btn dark"><i data-lucide="send"></i> Send Invitation</button>
+        </form>
       </section>
     </div>
   </main>
