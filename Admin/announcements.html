@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Announcements | SK Project Monitor</title>
+<link rel="stylesheet" href="../Styles/admin.css">
+<script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body data-page="announcements">
+<noscript>JavaScript is required to use the admin area.</noscript>
+
+<div id="header-placeholder"></div>
+<div id="sidebar-placeholder"></div>
+
+<div class="admin-shell">
+  <main>
+    <div class="wrap">
+      <section class="page-banner">
+        <div>
+          <span class="tag"><i data-lucide="megaphone"></i> PUBLIC ADVISORIES</span>
+          <h1>Announcements Management</h1>
+          <p>Publish notices for Katipunan ng Kabataan assemblies, tryouts, and youth registrations.</p>
+        </div>
+      </section>
+
+      <div class="two">
+        <section class="panel">
+          <div class="panel-head"><h2><i data-lucide="bell"></i> Active &amp; Recent Notices</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Title</th><th>Date</th><th>Visibility</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Q4 Katipunan ng Kabataan Assembly</strong></td><td>Nov 28, 2026</td><td><span class="badge ok">Published</span></td></tr>
+                <tr><td><strong>Barista &amp; Livelihood Slot Registration</strong></td><td>Nov 21, 2026</td><td><span class="badge ok">Published</span></td></tr>
+                <tr><td><strong>Holiday Sports Championship Schedule</strong></td><td>Dec 02, 2026</td><td><span class="badge info">Scheduled</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2><i data-lucide="send"></i> Post Announcement</h2></div>
+          <form onsubmit="event.preventDefault(); alert('Example announcement saved.');">
+            <div class="fg"><label for="a-title">Headline</label><input id="a-title" type="text" placeholder="e.g., Youth Volunteer Call" required></div>
+            <div class="fg"><label for="a-body">Message</label><textarea id="a-body" placeholder="Write notice details, venue, and schedule..."></textarea></div>
+            <button type="submit" class="btn dark"><i data-lucide="megaphone"></i> Publish Notice</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div id="footer-placeholder"></div>
+</div>
+
+<script src="../Script/admin-core.js"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Account Management | SK Project Monitor</title><link rel="stylesheet" href="../Styles/auth.css"></head>
+<body class="account-body">
+<header class="acct-top"><div class="acct-top-inner">
+  <div class="acct-brand"><div class="brand-badge"><i data-lucide="sprout"></i></div><span>SK PROJECT MONITOR</span></div>
+  <a class="btn" href="login.html" data-action="signout"><i data-lucide="log-out"></i> Sign out</a>
+</div></header>
+
+<main class="acct-main">
+  <aside class="card profile-card">
+    <div class="avatar" data-avatar>JD</div>
+    <strong data-display-name>Juan Dela Cruz</strong>
+    <span class="role-chip">SK Chairperson</span>
+    <div class="tabs" role="tablist" aria-label="Account sections">
+      <button role="tab" data-tab="profile" aria-selected="true"><i data-lucide="user"></i> Profile</button>
+      <button role="tab" data-tab="security" aria-selected="false"><i data-lucide="shield-check"></i> Security</button>
+      <button role="tab" data-tab="sessions" aria-selected="false"><i data-lucide="monitor-smartphone"></i> Sessions</button>
+    </div>
+  </aside>
+
+  <div class="card">
+    <section class="panel" id="profile">
+      <h2>Profile information</h2><p>Keep your contact details up to date.</p>
+      <div class="auth-alert" role="alert" hidden></div>
+      <form data-auth-form="profile" novalidate>
+        <div class="grid-2">
+          <div class="field"><label for="fullName">Full name</label><div class="input-wrap"><i class="icon-left" data-lucide="user"></i><input type="text" id="fullName" name="fullName" value="Juan Dela Cruz" required></div></div>
+          <div class="field"><label for="email">Email address</label><div class="input-wrap"><i class="icon-left" data-lucide="mail"></i><input type="email" id="email" name="email" value="juan@example.com" required></div></div>
+          <div class="field"><label for="phone">Contact number</label><div class="input-wrap"><i class="icon-left" data-lucide="phone"></i><input type="tel" id="phone" name="phone" placeholder="09XX XXX XXXX"></div></div>
+          <div class="field"><label for="role">Role</label><div class="input-wrap"><i class="icon-left" data-lucide="badge-check"></i><input type="text" id="role" value="SK Chairperson" disabled></div><p class="hint">Roles are managed by the administrator.</p></div>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary"><i data-lucide="save"></i> Save changes</button></div>
+      </form>
+    </section>
+
+    <section class="panel" id="security" hidden>
+      <h2>Change password</h2><p>Use a strong, unique password to protect your account.</p>
+      <div class="auth-alert" role="alert" hidden></div>
+      <form data-auth-form="password" novalidate>
+        <div class="field"><label for="currentPassword">Current password</label><div class="input-wrap"><i class="icon-left" data-lucide="lock"></i>
+          <input type="password" id="currentPassword" name="currentPassword" autocomplete="current-password" required>
+          <button type="button" class="toggle-pass" data-target="currentPassword" aria-label="Show password"><i data-lucide="eye"></i></button></div></div>
+        <div class="field"><label for="newPassword">New password</label><div class="input-wrap"><i class="icon-left" data-lucide="key-round"></i>
+          <input type="password" id="newPassword" name="newPassword" autocomplete="new-password" required>
+          <button type="button" class="toggle-pass" data-target="newPassword" aria-label="Show password"><i data-lucide="eye"></i></button></div>
+          <div data-strength-for="newPassword"></div></div>
+        <div class="field"><label for="confirmPassword">Confirm new password</label><div class="input-wrap"><i class="icon-left" data-lucide="lock-keyhole"></i>
+          <input type="password" id="confirmPassword" name="confirmPassword" data-match="newPassword" autocomplete="new-password" required>
+          <button type="button" class="toggle-pass" data-target="confirmPassword" aria-label="Show password"><i data-lucide="eye"></i></button></div></div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary"><i data-lucide="shield-check"></i> Update password</button></div>
+      </form>
+    </section>
+
+    <section class="panel" id="sessions" hidden>
+      <h2>Active sessions</h2><p>Devices currently signed in to your account.</p>
+      <ul class="session-list">
+        <li><div class="meta"><i data-lucide="laptop"></i><div><strong>Chrome on Windows</strong> <span class="badge-now">This device</span><small>Cebu City, PH · Active now</small></div></div></li>
+        <li><div class="meta"><i data-lucide="smartphone"></i><div><strong>Safari on iPhone</strong><small>Cebu City, PH · 2 days ago</small></div></div>
+          <button class="btn btn-danger" data-action="revoke"><i data-lucide="log-out"></i> Sign out</button></li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="../Script/auth.js"></script>
+</body>
+</html>

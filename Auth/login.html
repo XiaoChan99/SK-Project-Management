@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Login | SK Project Monitor</title><link rel="stylesheet" href="../Styles/auth.css"></head>
+
+<body class="auth-body">
+<main class="auth-shell">
+<aside class="auth-brand">
+  <div class="brand-badge"><i data-lucide="sprout"></i></div>
+  <h2>SK PROJECT MONITOR &amp; PROJECT PLAN-TECH</h2>
+  <p>Plan, monitor and report youth projects in one transparent system.</p>
+  <ul class="auth-features">
+    <li><i data-lucide="clipboard-check"></i> Track project progress</li>
+    <li><i data-lucide="wallet"></i> Manage budgets and expenses</li>
+    <li><i data-lucide="file-text"></i> Generate reports and documents</li>
+  </ul>
+</aside>
+<section class="auth-panel">
+  <a class="auth-back" href="../Landing%20Page/home.html"><i data-lucide="arrow-left"></i> Back to public portal</a>
+  <div class="auth-heading"><h1>Welcome back</h1><p>Sign in to manage SK projects and reports.</p></div>
+  <div class="auth-alert" role="alert" hidden></div>
+  <form data-auth-form="login" novalidate>
+    <div class="field"><label for="email">Email or username</label>
+      <div class="input-wrap"><i class="icon-left" data-lucide="mail"></i>
+      <input type="text" id="email" name="email" placeholder="you@example.com" autocomplete="username" required></div></div>
+    <div class="field"><label for="password">Password</label>
+      <div class="input-wrap"><i class="icon-left" data-lucide="lock"></i>
+      <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+      <button type="button" class="toggle-pass" data-target="password" aria-label="Show password"><i data-lucide="eye"></i></button></div></div>
+    <div class="row-between">
+      <label class="check"><input type="checkbox" name="remember"> Remember me</label>
+      <a href="forgot-password.html">Forgot password?</a></div>
+    <button type="submit" class="btn btn-primary btn-block"><i data-lucide="log-in"></i> Sign in</button>
+  </form>
+  <p class="auth-footnote">Authorized SK officials only. Need access? Contact your administrator.</p>
+</section>
+</main>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="../Script/auth.js"></script>
+</body>
+</html>

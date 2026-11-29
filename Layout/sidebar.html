@@ -1,190 +1,21 @@
-<aside id="main-sidebar">
-
-    <div class="sidebar-header">
-
-        <div>
-            <h3>PUBLIC PORTAL</h3>
-            <p>Navigation Menu</p>
-        </div>
-
-        <button
-            type="button"
-            id="sidebar-close"
-            aria-label="Close navigation">
-
-            <i data-lucide="x"></i>
-
-        </button>
-
-    </div>
-
-
-    <nav class="sidebar-navigation">
-
-        <ul>
-
-            <!-- HOME -->
-
-            <li>
-                <a href="home.html" data-page="home.html">
-
-                    <i data-lucide="house"></i>
-
-                    <span>Home</span>
-
-                </a>
-            </li>
-
-
-            <!-- ABOUT -->
-
-            <li>
-                <a href="about.html" data-page="about.html">
-
-                    <i data-lucide="users"></i>
-
-                    <span>About SK</span>
-
-                </a>
-            </li>
-
-
-            <!-- TRANSPARENCY -->
-
-            <li>
-                <a
-                    href="project-transparency-board.html"
-                    data-page="project-transparency-board.html">
-
-                    <i data-lucide="layout-dashboard"></i>
-
-                    <span>Transparency Board</span>
-
-                </a>
-            </li>
-
-
-            <!-- PROJECTS -->
-
-            <li>
-                <a
-                    href="project-and-activities.html"
-                    data-page="project-and-activities.html">
-
-                    <i data-lucide="folder-kanban"></i>
-
-                    <span>Projects & Activities</span>
-
-                </a>
-            </li>
-
-
-            <!-- BUDGET -->
-
-            <li>
-                <a
-                    href="budget-transparency.html"
-                    data-page="budget-transparency.html">
-
-                    <i data-lucide="wallet"></i>
-
-                    <span>Budget Transparency</span>
-
-                </a>
-            </li>
-
-
-            <!-- ACCOMPLISHMENTS -->
-
-            <li>
-                <a
-                    href="project-accomplishment.html"
-                    data-page="project-accomplishment.html">
-
-                    <i data-lucide="clipboard-check"></i>
-
-                    <span>Project Accomplishments</span>
-
-                </a>
-            </li>
-
-
-            <!-- ANNOUNCEMENTS -->
-
-            <li>
-                <a
-                    href="announcement.html"
-                    data-page="announcement.html">
-
-                    <i data-lucide="megaphone"></i>
-
-                    <span>Announcements</span>
-
-                </a>
-            </li>
-
-
-            <!-- DOCUMENTS -->
-
-            <li>
-                <a
-                    href="reports-and-document.html"
-                    data-page="reports-and-document.html">
-
-                    <i data-lucide="file-text"></i>
-
-                    <span>Reports & Documents</span>
-
-                </a>
-            </li>
-
-
-            <!-- FEEDBACK -->
-
-            <li>
-                <a
-                    href="submit-feedback.html"
-                    data-page="submit-feedback.html">
-
-                    <i data-lucide="message-square"></i>
-
-                    <span>Submit Feedback</span>
-
-                </a>
-            </li>
-
-
-            <!-- CONTACT -->
-
-            <li>
-                <a
-                    href="contact-information.html"
-                    data-page="contact-information.html">
-
-                    <i data-lucide="contact"></i>
-
-                    <span>Contact Information</span>
-
-                </a>
-            </li>
-
-        </ul>
-
-    </nav>
-
-
-    <div class="sidebar-footer">
-
-        <p>SK Project Management</p>
-
-        <small>Public Information Portal</small>
-
-    </div>
-
+<div id="overlay"></div>
+<aside id="drawer" class="admin-sidebar" aria-label="Admin Sidebar">
+  <div class="drawer-head">
+    <span><i data-lucide="layout-grid"></i> Admin Modules</span>
+    <button id="close-btn" type="button" aria-label="Close menu">
+      <i data-lucide="x"></i>
+    </button>
+  </div>
+  <ul class="drawer-nav" id="sidebar-links">
+    <li><a href="dashboard.html" data-page="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a></li>
+    <li><a href="project-management.html" data-page="project-management"><i data-lucide="folder-kanban"></i> Project Management</a></li>
+    <li><a href="project-monitoring.html" data-page="project-monitoring"><i data-lucide="activity"></i> Project Monitoring</a></li>
+    <li><a href="budget-management.html" data-page="budget-management"><i data-lucide="wallet"></i> Budget Management</a></li>
+    <li><a href="announcements.html" data-page="announcements"><i data-lucide="megaphone"></i> Announcements</a></li>
+    <li><a href="documentation.html" data-page="documentation"><i data-lucide="file-text"></i> Documentation</a></li>
+    <li><a href="feedback-management.html" data-page="feedback-management"><i data-lucide="message-square"></i> Feedback Management</a></li>
+    <li><a href="reports-analytics.html" data-page="reports-analytics"><i data-lucide="bar-chart-3"></i> Reports &amp; Analytics</a></li>
+    <li><a href="user-management.html" data-page="user-management"><i data-lucide="users"></i> User Management</a></li>
+    <li><a href="system-settings.html" data-page="system-settings"><i data-lucide="settings"></i> System Settings</a></li>
+  </ul>
 </aside>
-
-
-<!-- SIDEBAR OVERLAY -->
-
-<div id="sidebar-overlay"></div>
-<script src="Script/layout.js"></script>
