@@ -1,9 +1,10 @@
+<!-- Role-aware sidebar. admin-core.js keeps only the elements whose data-role matches the signed-in role. -->
 <div id="overlay"></div>
 <aside id="drawer" aria-label="Main navigation">
   <div class="drawer-head">
     <a href="dashboard.html" class="brand" aria-label="SK Project Monitor home">
       <span class="logos"><img class="logo-img seal" src="sk_logo.jpeg" alt="Barangay seal"></span>
-      <span><b>SK Project Monitor</b><small>Admin Console</small></span>
+      <span><b>SK Project Monitor</b><small data-role="admin">Admin Portal</small><small data-role="resident">Resident Portal</small></span>
     </a>
     <button id="close-btn" type="button" aria-label="Close menu"><i data-lucide="x"></i></button>
   </div>
@@ -13,14 +14,16 @@
     <span><b>Sangguniang Kabataan</b><small>Brgy. Poblacion &bull; FY 2026</small></span>
   </div>
   
-  <nav class="drawer-nav" id="sidebar-links" aria-label="Admin pages">
-    <div class="nav-group">
+  <nav class="drawer-nav" id="sidebar-links" aria-label="Pages">
+    
+    <!-- ================= ADMIN ================= -->
+    <div class="nav-group" data-role="admin">
       <div class="nav-label">Overview</div>
       <ul>
         <li><a href="dashboard.html" data-page="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a></li>
       </ul>
     </div>
-    <div class="nav-group">
+    <div class="nav-group" data-role="admin">
       <div class="nav-label">Programs</div>
       <ul>
         <li><a href="project-management.html" data-page="project-management"><i data-lucide="folder-kanban"></i> Project Management</a></li>
@@ -28,15 +31,16 @@
         <li><a href="budget-management.html" data-page="budget-management"><i data-lucide="wallet"></i> Budget Management</a></li>
       </ul>
     </div>
-    <div class="nav-group">
+    <div class="nav-group" data-role="admin">
       <div class="nav-label">Records &amp; Community</div>
       <ul>
         <li><a href="documentation.html" data-page="documentation"><i data-lucide="file-text"></i> Documentation</a></li>
         <li><a href="announcements.html" data-page="announcements"><i data-lucide="megaphone"></i> Announcements</a></li>
         <li><a href="feedback-management.html" data-page="feedback-management"><i data-lucide="message-square"></i> Feedback</a></li>
+        <li><a href="voting-management.html" data-page="voting-management"><i data-lucide="vote"></i> Voting Station</a></li>
       </ul>
     </div>
-    <div class="nav-group">
+    <div class="nav-group" data-role="admin">
       <div class="nav-label">Insights &amp; Admin</div>
       <ul>
         <li><a href="reports-analytics.html" data-page="reports-analytics"><i data-lucide="chart-column"></i> Reports &amp; Analytics</a></li>
@@ -44,12 +48,81 @@
         <li><a href="system-settings.html" data-page="system-settings"><i data-lucide="settings"></i> System Settings</a></li>
       </ul>
     </div>
+    
+    <!-- ================= RESIDENT ================= -->
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Overview</div>
+      <ul>
+        <li><a href="dashboard.html" data-page="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">My Account</div>
+      <ul>
+        <li><a href="my-profile.html" data-page="my-profile"><i data-lucide="user-round"></i> My Profile</a></li>
+        <li><a href="account-verification.html" data-page="account-verification"><i data-lucide="badge-check"></i> Account Verification</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Community Participation</div>
+      <ul>
+        <li><a href="community-participation.html#feedback" data-page="community-participation"><i data-lucide="messages-square"></i> Feedback</a></li>
+        <li><a href="community-participation.html#suggestions" data-page="community-participation"><i data-lucide="lightbulb"></i> Suggestions</a></li>
+        <li><a href="community-participation.html#complaints" data-page="community-participation"><i data-lucide="flag"></i> Complaints</a></li>
+        <li><a href="community-participation.html#consultations" data-page="community-participation"><i data-lucide="users-round"></i> Youth Consultations</a></li>
+        <li><a href="community-participation.html#surveys" data-page="community-participation"><i data-lucide="clipboard-list"></i> Community Surveys</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Voting Station</div>
+      <ul>
+        <li><a href="voting-station.html#vote" data-page="voting-station"><i data-lucide="vote"></i> Vote on Priorities</a></li>
+        <li><a href="voting-station.html#results" data-page="voting-station"><i data-lucide="chart-column"></i> Results</a></li>
+        <li><a href="voting-station.html#feedback-box" data-page="voting-station"><i data-lucide="inbox"></i> Feedback Box</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Activities &amp; Events</div>
+      <ul>
+        <li><a href="activities-events.html#upcoming" data-page="activities-events"><i data-lucide="calendar-days"></i> Upcoming Activities</a></li>
+        <li><a href="activities-events.html#register" data-page="activities-events"><i data-lucide="calendar-plus"></i> Event Registration</a></li>
+        <li><a href="activities-events.html#registrations" data-page="activities-events"><i data-lucide="ticket"></i> My Registrations</a></li>
+        <li><a href="activities-events.html#history" data-page="activities-events"><i data-lucide="history"></i> Event History</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Youth Programs</div>
+      <ul>
+        <li><a href="youth-programs.html#available" data-page="youth-programs"><i data-lucide="graduation-cap"></i> Available Programs</a></li>
+        <li><a href="youth-programs.html#requirements" data-page="youth-programs"><i data-lucide="list-checks"></i> Program Requirements</a></li>
+        <li><a href="youth-programs.html#applications" data-page="youth-programs"><i data-lucide="file-pen"></i> Applications</a></li>
+        <li><a href="youth-programs.html#tracking" data-page="youth-programs"><i data-lucide="route"></i> Application Tracking</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Youth Organizations</div>
+      <ul>
+        <li><a href="youth-organizations.html#directory" data-page="youth-organizations"><i data-lucide="building-2"></i> Organization Directory</a></li>
+        <li><a href="youth-organizations.html#inquiries" data-page="youth-organizations"><i data-lucide="mail"></i> Registration Inquiries</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="resident">
+      <div class="nav-label">Updates</div>
+      <ul>
+        <li><a href="notifications.html" data-page="notifications"><i data-lucide="bell"></i> Notifications <span class="nav-count" data-unread>0</span></a></li>
+        <li><a href="my-submissions.html" data-page="my-submissions"><i data-lucide="inbox"></i> My Submissions</a></li>
+      </ul>
+    </div>
   </nav>
   
   <div class="drawer-foot">
-    <div class="budget-mini">
+    <div class="budget-mini" data-role="admin">
       <div class="row"><span>FY 2026 budget used</span><b>63.8%</b></div>
       <div class="progress-bar"><span style="width:63.8%"></span></div>
+    </div>
+    <div class="budget-mini" data-role="resident">
+      <div class="row"><span>Account status</span><b id="side-verif">Verified</b></div>
+      <a href="account-verification.html" style="font-size:.78rem;font-weight:600">Manage verification</a>
     </div>
     <a class="btn ghost sm" href="../index.html"><i data-lucide="external-link"></i> View public site</a>
   </div>

@@ -1,4 +1,398 @@
+/* ===== Table CRUD (Project Management, Project Monitoring, Budget Management) =====
+   Records are kept in localStorage (demo). Runs before the page loader below so the tables are drawn first. ===== */
+/* SK Project Monitor – Admin CRUD engine (demo: records live in localStorage, no backend yet)
+   Turns an empty <table id="crud-table" data-tools="off"> into a full Create / Read / Update / Delete table
+   with search, status filter, a form dialog and a details dialog.
+   Load order: session.js → admin-crud.js → admin-crud-pages.js → admin-core.js
+
+   When a backend exists, replace load() and save() below with API calls and nothing else needs to change. */
+(function () {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const icons = () => window.lucide && window.lucide.createIcons();
+  const toast = (m) => (window.showToast ? window.showToast(m) : alert(m));
+
+  /* ---------- Storage ---------- */
+  function save(key, rows) { try { localStorage.setItem(key, JSON.stringify(rows)); return true; } catch (e) { return false; } }
+  function load(key, seed) {
+    try { const v = JSON.parse(localStorage.getItem(key)); if (Array.isArray(v)) return v; } catch (e) { /* fall through to seed */ }
+    const rows = seed.map((r) => Object.assign({ id: uid() }, r));
+    save(key, rows);
+    return rows;
+  }
+
+  /* ---------- Formatting helpers shared with the page configs ---------- */
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const parts = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? { y: +m[1], m: +m[2] - 1, d: +m[3] } : null; };
+  const fmt = {
+    peso: (n) => "\u20B1" + Number(n || 0).toLocaleString("en-PH"),
+    date: (iso) => { const p = parts(iso); return p ? `${MONTHS[p.m]} ${p.d}, ${p.y}` : "\u2014"; },
+    short: (iso) => { const p = parts(iso); return p ? `${MONTHS[p.m]} ${p.d}` : "\u2014"; },
+    range: (a, b) => {
+      const s = parts(a), e = parts(b);
+      if (!s) return "\u2014";
+      if (!e || iso(s) === iso(e)) return fmt.date(a);
+      if (s.y === e.y) return `${MONTHS[s.m]} ${s.d} \u2013 ${MONTHS[e.m]} ${e.d}, ${e.y}`;
+      return `${fmt.date(a)} \u2013 ${fmt.date(b)}`;
+    },
+    badge: (tone, text) => `<span class="badge ${tone || "plain"}">${esc(text)}</span>`,
+    bar: (pct) => `<div class="progress-bar"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>`
+  };
+  function iso(p) { return p.y + "-" + String(p.m + 1).padStart(2, "0") + "-" + String(p.d).padStart(2, "0"); }
+
+  /* ---------- Field → HTML ---------- */
+  let fid = 0;
+  function fieldHtml(f, row) {
+    const id = "cf" + ++fid, v = row ? row[f.name] : f.default;
+    const val = v == null ? "" : v, req = f.req ? " required" : "", full = f.full ? " full" : "";
+    let ctl;
+    if (f.type === "select") {
+      const opts = typeof f.opts === "function" ? f.opts(row) : f.opts;
+      ctl = `<select id="${id}" name="${f.name}"${req}>${f.ph ? `<option value="">${esc(f.ph)}</option>` : ""}${opts.map((o) => `<option${String(o) === String(val) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+    } else if (f.type === "textarea") {
+      ctl = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}"${req}${f.ph ? ` placeholder="${esc(f.ph)}"` : ""}>${esc(val)}</textarea>`;
+    } else {
+      const extra = (f.min != null ? ` min="${f.min}"` : "") + (f.max != null ? ` max="${f.max}"` : "") + (f.step ? ` step="${f.step}"` : "") + (f.suggest ? ` list="${id}-list"` : "") + (f.ph ? ` placeholder="${esc(f.ph)}"` : "");
+      ctl = `<input id="${id}" name="${f.name}" type="${f.type || "text"}" value="${esc(val)}"${req}${extra}>` +
+        (f.suggest ? `<datalist id="${id}-list">${f.suggest().map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>` : "");
+    }
+    return `<div class="fg${full}"><label for="${id}">${esc(f.label)}</label>${ctl}${f.hint ? `<small>${esc(f.hint)}</small>` : ""}</div>`;
+  }
+
+  /* ---------- The engine ---------- */
+  function init(cfg) {
+    const table = $("#crud-table");
+    if (!table) return;
+    const panel = table.closest(".panel"), head = $(".panel-head", panel), wrap = $(".table-wrap", panel);
+    let rows = load(cfg.key, cfg.seed);
+    const view = { q: "", status: "" };
+
+    table.innerHTML = `<thead><tr>${cfg.columns.map((c) => `<th>${c.label}</th>`).join("")}<th class="act">Actions</th></tr></thead><tbody></tbody>`;
+    const tbody = $("tbody", table);
+
+    /* search + status filter */
+    const tools = document.createElement("div");
+    tools.className = "panel-tools";
+    tools.innerHTML = `<label class="tool-search"><i data-lucide="search"></i><input type="search" placeholder="Search ${esc(cfg.noun)}s\u2026" aria-label="Search ${esc(cfg.noun)}s"></label>` +
+      (cfg.statusField ? `<select class="tool-select" aria-label="Filter by status"><option value="">All statuses</option>${cfg.statuses.map((s) => `<option>${esc(s)}</option>`).join("")}</select>` : "");
+    head.appendChild(tools);
+    const foot = document.createElement("div");
+    foot.className = "table-foot";
+    wrap.after(foot);
+    $("input", tools).addEventListener("input", (e) => { view.q = e.target.value.toLowerCase().trim(); draw(); });
+    const sel = $("select", tools);
+    if (sel) sel.addEventListener("change", () => { view.status = sel.value; draw(); });
+
+    function draw() {
+      const shown = rows.filter((r) => (!view.status || r[cfg.statusField] === view.status) && (!view.q || cfg.search(r).toLowerCase().includes(view.q)));
+      tbody.innerHTML = shown.length ? shown.map((r) => `<tr>${cfg.columns.map((c) => `<td>${c.render(r)}</td>`).join("")}<td class="row-actions">
+        <button type="button" class="icon-act" data-crud-act="view" data-id="${r.id}" title="View" aria-label="View"><i data-lucide="eye"></i></button>
+        <button type="button" class="icon-act" data-crud-act="edit" data-id="${r.id}" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button>
+        <button type="button" class="icon-act danger" data-crud-act="delete" data-id="${r.id}" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button></td></tr>`).join("")
+        : `<tr class="empty-row"><td colspan="${cfg.columns.length + 1}">${rows.length ? "No matching records found." : `No ${esc(cfg.noun)}s yet. Use the button at the top to add one.`}</td></tr>`;
+      foot.innerHTML = `<span>Showing ${shown.length} of ${rows.length} record${rows.length === 1 ? "" : "s"}</span><span>${view.q || view.status ? "Filtered" : "All records"}</span>`;
+      if (cfg.stats) cfg.stats(rows);
+      icons();
+    }
+
+    /* dialog (one element reused for the form and for details) */
+    const dlg = document.createElement("dialog");
+    dlg.className = "crud-dlg";
+    document.body.appendChild(dlg);
+    /* Only the read-only details view closes on a backdrop click. The edit form never does, so a stray
+       click (or releasing a text selection outside the box) can't throw away what you typed. */
+    dlg.addEventListener("click", (e) => { if (e.target === dlg && dlg.dataset.mode === "view") dlg.close(); });
+    dlg.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) dlg.close(); });
+
+    function openForm(row) {
+      const title = (row ? "Edit " : "New ") + cfg.noun;
+      dlg.dataset.mode = "form";
+      dlg.innerHTML = `<form class="crud-form"><div class="crud-head"><h3>${esc(title)}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+        <div class="crud-body"><div class="form-grid">${cfg.fields.map((f) => fieldHtml(f, row)).join("")}</div><p class="crud-err" role="alert" hidden></p></div>
+        <div class="crud-foot"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn dark"><i data-lucide="save"></i> ${row ? "Save changes" : "Save " + esc(cfg.noun)}</button></div></form>`;
+      const form = $("form", dlg), err = $(".crud-err", dlg);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const fd = new FormData(form), data = {};
+        cfg.fields.forEach((f) => {
+          let v = fd.get(f.name); v = v == null ? "" : String(v).trim();
+          data[f.name] = f.type === "number" ? (v === "" ? 0 : Number(v)) : v;
+        });
+        const problem = cfg.validate ? cfg.validate(data, rows, row) : "";
+        if (problem) { err.textContent = problem; err.hidden = false; return; }
+        if (row) Object.assign(row, data); else rows.unshift(Object.assign({ id: uid() }, data));
+        if (!save(cfg.key, rows)) { err.textContent = "Couldn't save. Browser storage may be full."; err.hidden = false; return; }
+        dlg.close(); draw();
+        toast(row ? `“${data[cfg.titleField]}” was updated.` : `“${data[cfg.titleField]}” was added.`);
+      });
+      if (!dlg.open) dlg.showModal(); icons();
+      const first = $("input, select, textarea", dlg); if (first) first.focus();
+    }
+
+    function openView(row) {
+      const body = cfg.fields.map((f) => { const raw = row[f.name], shown = f.show ? f.show(raw, row) : esc(raw); return `<dt>${esc(f.label)}</dt><dd>${shown === "" || shown == null ? "\u2014" : shown}</dd>`; }).join("");
+      dlg.dataset.mode = "view";
+      dlg.innerHTML = `<div class="crud-form"><div class="crud-head"><h3>${esc(row[cfg.titleField])}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+        <div class="crud-body"><dl class="crud-kv">${body}</dl></div>
+        <div class="crud-foot"><button type="button" class="btn ghost" data-close>Close</button><button type="button" class="btn dark" data-edit="${row.id}"><i data-lucide="pencil"></i> Edit</button></div></div>`;
+      if (!dlg.open) dlg.showModal(); icons();
+    }
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (!b) return; const r = rows.find((x) => x.id === b.dataset.edit); if (r) openForm(r); });
+
+    table.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-crud-act]"); if (!b) return;
+      const row = rows.find((x) => x.id === b.dataset.id); if (!row) return;
+      const act = b.dataset.crudAct;
+      if (act === "view") openView(row);
+      if (act === "edit") openForm(row);
+      if (act === "delete") {
+        if (!confirm(`Delete “${row[cfg.titleField]}”? This cannot be undone.`)) return;
+        rows = rows.filter((x) => x.id !== row.id); save(cfg.key, rows); draw();
+        toast(`“${row[cfg.titleField]}” was removed.`);
+      }
+    });
+    document.addEventListener("click", (e) => { if (e.target.closest('[data-crud="new"]')) openForm(null); });
+
+    draw();
+  }
+
+  window.SKCrud = { init, load, fmt, esc };
+})();
+
+/* SK Project Monitor – CRUD setup for Project Management, Project Monitoring and Budget Management.
+   Needs Script/admin-crud.js. Each page is picked by <body data-page="...">. */
+(function () {
+  "use strict";
+  if (!window.SKCrud) return;
+  const { init, load, fmt, esc } = SKCrud;
+  const $ = (id) => document.getElementById(id);
+  const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+  const sum = (rows, k) => rows.reduce((s, r) => s + (+r[k] || 0), 0);
+  const dup = (rows, row, key, value) => rows.some((r) => r !== row && String(r[key]).trim().toLowerCase() === String(value).trim().toLowerCase());
+  const page = document.body.dataset.page;
+
+  /* ================= PROJECT MANAGEMENT ================= */
+  const PROJECTS = "sk_projects";
+  const PROJECT_SEED = [
+    { id: "p-livelihood", title: "SK Livelihood & Barista Training", start: "2026-12-10", end: "", allocation: 90000, status: "Upcoming", committee: "Education & Youth", summary: "" },
+    { id: "p-sports", title: "Inter-Sitio Youth Sports League", start: "2026-10-15", end: "2026-12-18", allocation: 180000, status: "Ongoing", committee: "Sports & Recreation", summary: "" },
+    { id: "p-coding", title: "Digital Skills & Coding Workshop", start: "2026-08-04", end: "2026-09-25", allocation: 115000, status: "Completed", committee: "Education & Youth", summary: "" },
+    { id: "p-mental", title: "Youth Mental Health & Wellness Forum", start: "2026-07-19", end: "", allocation: 45000, status: "Completed", committee: "Health & Governance", summary: "" }
+  ];
+  const PROJECT_STATUS = ["Upcoming", "Ongoing", "Completed"];
+  const PROJECT_TONE = { Upcoming: "info", Ongoing: "warn", Completed: "ok" };
+
+  if (page === "project-management") init({
+    key: PROJECTS, seed: PROJECT_SEED, noun: "project", titleField: "title", statusField: "status", statuses: PROJECT_STATUS,
+    fields: [
+      { name: "title", label: "Project name", req: 1, full: 1, ph: "e.g., Barangay Youth Book Drive" },
+      { name: "committee", label: "Committee", type: "select", opts: ["Education & Youth", "Sports & Recreation", "Environment & DRRM", "Health & Governance"] },
+      { name: "status", label: "Status", type: "select", opts: PROJECT_STATUS },
+      { name: "start", label: "Start date", type: "date", req: 1, show: (v) => fmt.date(v) },
+      { name: "end", label: "End date", type: "date", hint: "Leave blank for a one-day activity.", show: (v) => (v ? fmt.date(v) : "") },
+      { name: "allocation", label: "Allocated budget (\u20B1)", type: "number", req: 1, min: 0, step: "any", full: 1, ph: "50000", show: (v) => fmt.peso(v) },
+      { name: "summary", label: "Summary", type: "textarea", full: 1, ph: "Brief description of target youth and deliverables..." }
+    ],
+    columns: [
+      { label: "Project Title", render: (r) => `<strong>${esc(r.title)}</strong>` },
+      { label: "Schedule", render: (r) => fmt.range(r.start, r.end) },
+      { label: "Allocation", render: (r) => fmt.peso(r.allocation) },
+      { label: "Status", render: (r) => fmt.badge(PROJECT_TONE[r.status], r.status) }
+    ],
+    search: (r) => [r.title, r.committee, r.status, r.summary].join(" "),
+    validate(d, rows, row) {
+      if (!d.title) return "Please enter a project name.";
+      if (dup(rows, row, "title", d.title)) return "A project with that name already exists.";
+      if (d.allocation < 0) return "The budget can't be negative.";
+      if (d.end && d.end < d.start) return "The end date can't be before the start date.";
+      return "";
+    },
+    stats(rows) {
+      const n = (s) => rows.filter((r) => r.status === s).length;
+      set("st-total", rows.length); set("st-ongoing", n("Ongoing")); set("st-upcoming", n("Upcoming")); set("st-completed", n("Completed"));
+    }
+  });
+
+  /* ================= PROJECT MONITORING ================= */
+  const MON_STATE = ["Scheduled", "In Progress", "On Track", "Delayed", "Completed"];
+  const MON_TONE = { Scheduled: "info", "In Progress": "warn", "On Track": "ok", Delayed: "bad", Completed: "ok" };
+
+  if (page === "project-monitoring") init({
+    key: "sk_monitoring", noun: "monitoring record", titleField: "project", statusField: "state", statuses: MON_STATE,
+    seed: [
+      { project: "Inter-Sitio Youth Sports League", phase: "Elimination Round & Uniform Distribution", completion: 75, inspected: "2026-11-26", state: "On Track", milestone: "Sports League finals", milestoneDate: "2026-12-18", notes: "" },
+      { project: "SK Study Hub Wi-Fi & Desk Setup", phase: "Router & Table Installation", completion: 60, inspected: "2026-11-22", state: "In Progress", milestone: "", milestoneDate: "", notes: "" },
+      { project: "Coastal Clean-Up & Mangrove Care", phase: "Seedling Procurement", completion: 25, inspected: "2026-11-18", state: "Scheduled", milestone: "", milestoneDate: "", notes: "" }
+    ],
+    fields: [
+      { name: "project", label: "Project", req: 1, full: 1, ph: "Pick from the list or type a name", suggest: () => load(PROJECTS, PROJECT_SEED).map((p) => p.title) },
+      { name: "phase", label: "Current phase", req: 1, full: 1, ph: "e.g., Venue preparation" },
+      { name: "completion", label: "Completion (%)", type: "number", req: 1, min: 0, max: 100, step: 1, show: (v) => v + "%" },
+      { name: "state", label: "State", type: "select", opts: MON_STATE },
+      { name: "inspected", label: "Last inspection", type: "date", req: 1, show: (v) => fmt.date(v) },
+      { name: "milestoneDate", label: "Next milestone date", type: "date", show: (v) => (v ? fmt.date(v) : "") },
+      { name: "milestone", label: "Next milestone", full: 1, ph: "e.g., Finals and awarding" },
+      { name: "notes", label: "Inspection notes", type: "textarea", full: 1, ph: "Findings, issues, follow-ups..." }
+    ],
+    columns: [
+      { label: "Project", render: (r) => `<strong>${esc(r.project)}</strong>` },
+      { label: "Current Phase", render: (r) => esc(r.phase) },
+      { label: "Completion", render: (r) => `${r.completion}% \u2014 ${fmt.bar(r.completion)}` },
+      { label: "Last Inspection", render: (r) => fmt.date(r.inspected) },
+      { label: "State", render: (r) => fmt.badge(MON_TONE[r.state], r.state) }
+    ],
+    search: (r) => [r.project, r.phase, r.state, r.milestone, r.notes].join(" "),
+    validate(d, rows, row) {
+      if (!d.project) return "Please enter the project name.";
+      if (d.completion < 0 || d.completion > 100) return "Completion must be between 0 and 100.";
+      if (d.state === "Completed" && d.completion !== 100) return "A Completed record must be at 100% completion.";
+      return "";
+    },
+    stats(rows) {
+      set("st-tracked", rows.length);
+      set("st-avg", rows.length ? Math.round(sum(rows, "completion") / rows.length) + "%" : "0%");
+      const last = rows.filter((r) => r.inspected).sort((a, b) => b.inspected.localeCompare(a.inspected))[0];
+      set("st-last", last ? fmt.short(last.inspected) : "\u2014"); set("st-last-sub", last ? last.project : "No inspections yet");
+      const next = rows.filter((r) => r.milestoneDate && r.state !== "Completed").sort((a, b) => a.milestoneDate.localeCompare(b.milestoneDate))[0];
+      set("st-next", next ? fmt.short(next.milestoneDate) : "\u2014"); set("st-next-sub", next ? (next.milestone || next.project) : "No upcoming milestone");
+    }
+  });
+
+  /* ================= BUDGET MANAGEMENT ================= */
+  const BUD_STATUS = ["Active", "Published", "Within Limit"];
+  const BUD_TONE = { Active: "warn", Published: "ok", "Within Limit": "info" };
+  const pct = (r) => (r.allocated > 0 ? (r.utilized / r.allocated) * 100 : 0);
+
+  if (page === "budget-management") init({
+    key: "sk_budget", noun: "budget line", titleField: "name", statusField: "status", statuses: BUD_STATUS,
+    seed: [
+      { name: "Youth Sports & Recreation", allocated: 250000, utilized: 180000, status: "Active", notes: "" },
+      { name: "Education, Scholarships & ICT", allocated: 300000, utilized: 217500, status: "Published", notes: "" },
+      { name: "Environment, Health & DRRM", allocated: 200000, utilized: 110000, status: "Published", notes: "" },
+      { name: "Council Operations & Assemblies", allocated: 100000, utilized: 35000, status: "Within Limit", notes: "" }
+    ],
+    fields: [
+      { name: "name", label: "Budget line", req: 1, full: 1, ph: "e.g., Youth Sports & Recreation" },
+      { name: "allocated", label: "Allocated (\u20B1)", type: "number", req: 1, min: 0, step: "any", show: (v) => fmt.peso(v) },
+      { name: "utilized", label: "Utilized (\u20B1)", type: "number", req: 1, min: 0, step: "any", default: 0, show: (v) => fmt.peso(v) },
+      { name: "status", label: "Status", type: "select", opts: BUD_STATUS, full: 1 },
+      { name: "notes", label: "Notes", type: "textarea", full: 1, ph: "Optional remarks for the ledger" }
+    ],
+    columns: [
+      { label: "Budget Line", render: (r) => `<strong>${esc(r.name)}</strong>` },
+      { label: "Allocated", render: (r) => fmt.peso(r.allocated) },
+      { label: "Utilized", render: (r) => fmt.peso(r.utilized) },
+      { label: "Balance", render: (r) => fmt.peso(r.allocated - r.utilized) },
+      { label: "Utilization", render: (r) => `<span title="${pct(r).toFixed(1)}%">${fmt.bar(pct(r))}</span>` },
+      { label: "Status", render: (r) => fmt.badge(BUD_TONE[r.status], r.status) }
+    ],
+    search: (r) => [r.name, r.status, r.notes].join(" "),
+    validate(d, rows, row) {
+      if (!d.name) return "Please enter a budget line name.";
+      if (dup(rows, row, "name", d.name)) return "A budget line with that name already exists.";
+      if (d.allocated < 0 || d.utilized < 0) return "Amounts can't be negative.";
+      if (d.utilized > d.allocated) return "Utilized can't be more than the allocated amount.";
+      return "";
+    },
+    stats(rows) {
+      const fund = sum(rows, "allocated"), used = sum(rows, "utilized"), p = fund ? (used / fund) * 100 : 0;
+      set("st-fund", fmt.peso(fund)); set("st-spent", fmt.peso(used)); set("st-bal", fmt.peso(fund - used));
+      set("st-spent-sub", p.toFixed(1) + "% of total budget"); set("st-bal-sub", (fund ? 100 - p : 0).toFixed(1) + "% remaining");
+    }
+  });
+})();
+
+/* ===== Admin Voting page (polls + live results) ===== */
+/* SK Project Monitor – Admin Voting Management (demo)
+   Renders polls + live results from Script/voting.js. Load order: session.js → voting.js → voting-admin.js → admin-core.js */
+(function () {
+  "use strict";
+  if (!window.SKVotes || !document.getElementById("v-form")) return;   // only on the admin Voting page
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fdate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+  const plus = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const toast = (m) => (window.showToast ? window.showToast(m) : alert(m));
+  const icons = () => window.lucide && window.lucide.createIcons();
+
+  function stats() {
+    const polls = SKVotes.list(), open = polls.filter(SKVotes.isOpen);
+    const stat = (icon, label, val, sub) => `<div class="stat-card"><div class="top"><span>${label}</span><i data-lucide="${icon}"></i></div><b>${val}</b><small>${sub}</small></div>`;
+    $("#v-stats").innerHTML =
+      stat("vote", "Open polls", open.length, "Accepting votes now") +
+      stat("archive", "Closed polls", polls.length - open.length, "Results are final") +
+      stat("users", "Votes cast", SKVotes.totalVotes(), "Across all polls") +
+      stat("trophy", "Top pick", topPick(open[0] || polls[0]), open[0] ? "In " + esc(open[0].title) : "Latest poll");
+  }
+  function topPick(p) {
+    if (!p) return "None";
+    const t = SKVotes.tally(p.id);
+    const best = p.options.slice().sort((a, b) => t.counts[b.id] - t.counts[a.id])[0];
+    return t.total && best ? esc(best.label.length > 22 ? best.label.slice(0, 20) + "…" : best.label) : "None yet";
+  }
+
+  function pollPanel(p) {
+    const t = SKVotes.tally(p.id), open = SKVotes.isOpen(p), top = Math.max.apply(null, p.options.map((o) => t.counts[o.id]));
+    const bars = p.options.slice().sort((a, b) => t.counts[b.id] - t.counts[a.id]).map((o) => {
+      const n = t.counts[o.id], pct = t.total ? Math.round((n / t.total) * 100) : 0;
+      return `<div class="hbar"><div class="hrow"><span>${esc(o.label)}${n === top && n > 0 ? ` <span class="badge ok">${open ? "Leading" : "Winner"}</span>` : ""}</span><span>${n} · ${pct}%</span></div><div class="progress-bar"><span style="width:${pct}%"></span></div></div>`;
+    }).join("");
+    const toggle = open
+      ? `<button class="btn ghost sm" data-vote-act="close" data-id="${p.id}"><i data-lucide="lock"></i> Close voting</button>`
+      : `<button class="btn ghost sm" data-vote-act="reopen" data-id="${p.id}"><i data-lucide="lock-open"></i> Reopen 7 days</button>`;
+    return `<section class="panel" style="margin-bottom:20px"><div class="panel-head"><h2><i data-lucide="chart-column"></i> ${esc(p.title)}</h2><span class="badge ${open ? "ok" : "plain"}">${open ? "Open · closes " + fdate(p.closes) : "Closed"}</span></div>
+      ${p.desc ? `<p class="muted" style="margin-bottom:14px">${esc(p.desc)}</p>` : ""}
+      <div class="hbars">${bars}</div>
+      <p class="muted" style="margin:14px 0">${t.total} vote${t.total === 1 ? "" : "s"} cast</p>
+      <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">${toggle}
+        <button class="btn ghost sm" data-vote-act="reset" data-id="${p.id}"><i data-lucide="rotate-ccw"></i> Reset votes</button>
+        <button class="btn ghost sm" data-vote-act="delete" data-id="${p.id}"><i data-lucide="trash-2"></i> Delete</button></div></section>`;
+  }
+
+  function draw() {
+    stats();
+    const polls = SKVotes.list();
+    $("#v-list").innerHTML = polls.length ? polls.map(pollPanel).join("") :
+      `<section class="panel"><div class="empty-state"><i data-lucide="vote"></i><b>No polls yet</b><span>Create your first poll using the form.</span></div></section>`;
+    icons();
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-vote-act]"); if (!b) return;
+    const id = b.dataset.id, p = SKVotes.get(id); if (!p) return;
+    const a = b.dataset.voteAct;
+    if (a === "close") { SKVotes.setStatus(id, "closed"); toast("Voting closed."); }
+    if (a === "reopen") { SKVotes.extend(id, plus(7)); toast("Voting reopened for 7 days."); }
+    if (a === "reset") { if (!confirm(`Reset all votes in “${p.title}”? This cannot be undone.`)) return; SKVotes.resetVotes(id); toast("Votes reset."); }
+    if (a === "delete") { if (!confirm(`Delete the poll “${p.title}” and its votes?`)) return; SKVotes.remove(id); toast("Poll deleted."); }
+    draw();
+  });
+
+  const form = $("#v-form");
+  form.elements.closes.min = plus(0);
+  form.elements.closes.value = plus(14);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = form.elements;
+    const r = SKVotes.create({ title: f.title.value, desc: f.desc.value, closes: f.closes.value, options: f.options.value.split("\n") });
+    if (!r.ok) return toast(r.error);
+    form.reset(); f.closes.value = plus(14);
+    toast("Poll published. Residents can vote now.");
+    draw();
+  });
+
+  draw();
+})();
+
+/* ===== Admin layout loader ===== */
 (async function () {
+  /* Role guard: send the user to their own area if this page isn't for their role */
+  if (window.SKAuth) {
+    const pageRole = document.body.dataset.role || "admin";
+    if (!SKAuth.guard(pageRole)) return;
+  }
   const basePath = "../Layout/";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));

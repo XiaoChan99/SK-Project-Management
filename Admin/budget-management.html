@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="../Styles/admin.css">
 <script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body data-page="budget-management">
+<body data-role="admin" data-page="budget-management">
 <noscript>JavaScript is required to use the admin area.</noscript>
 
 <div id="header-placeholder"></div>
@@ -23,37 +23,27 @@
           <p>Monitor SK fund allocations, disbursements, and remaining balances per program area.</p>
         </div>
         <div class="banner-actions">
+          <button type="button" class="btn" data-crud="new"><i data-lucide="plus"></i> New Budget Line</button>
           <button type="button" class="btn" data-toast="Budget ledger export started (demo)."><i data-lucide="download"></i> Export Ledger</button>
         </div>
       </section>
 
       <section class="stats-grid">
-        <div class="stat-card"><div class="top"><span>Total Approved Fund</span><i data-lucide="piggy-bank"></i></div><b>&#8369;850,000</b><small>FY 2026 ABYIP</small></div>
-        <div class="stat-card"><div class="top"><span>Disbursed to Date</span><i data-lucide="receipt"></i></div><b>&#8369;542,500</b><small>63.8% of total budget</small></div>
-        <div class="stat-card"><div class="top"><span>Available Balance</span><i data-lucide="scale"></i></div><b>&#8369;307,500</b><small>36.2% remaining</small></div>
+        <div class="stat-card"><div class="top"><span>Total Approved Fund</span><i data-lucide="piggy-bank"></i></div><b id="st-fund">&#8369;850,000</b><small>FY 2026 ABYIP</small></div>
+        <div class="stat-card"><div class="top"><span>Disbursed to Date</span><i data-lucide="receipt"></i></div><b id="st-spent">&#8369;542,500</b><small id="st-spent-sub">63.8% of total budget</small></div>
+        <div class="stat-card"><div class="top"><span>Available Balance</span><i data-lucide="scale"></i></div><b id="st-bal">&#8369;307,500</b><small id="st-bal-sub">36.2% remaining</small></div>
       </section>
 
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="coins"></i> Program Allocation Ledger</h2></div>
-        <div class="table-wrap">
-          <table data-actions="view">
-            <thead>
-              <tr><th>Budget Line</th><th>Allocated</th><th>Utilized</th><th>Balance</th><th>Utilization</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><strong>Youth Sports &amp; Recreation</strong></td><td>&#8369;250,000</td><td>&#8369;180,000</td><td>&#8369;70,000</td><td><div class="progress-bar"><span style="width:72%"></span></div></td><td><span class="badge warn">Active</span></td></tr>
-              <tr><td><strong>Education, Scholarships &amp; ICT</strong></td><td>&#8369;300,000</td><td>&#8369;217,500</td><td>&#8369;82,500</td><td><div class="progress-bar"><span style="width:72.5%"></span></div></td><td><span class="badge ok">Published</span></td></tr>
-              <tr><td><strong>Environment, Health &amp; DRRM</strong></td><td>&#8369;200,000</td><td>&#8369;110,000</td><td>&#8369;90,000</td><td><div class="progress-bar"><span style="width:55%"></span></div></td><td><span class="badge ok">Published</span></td></tr>
-              <tr><td><strong>Council Operations &amp; Assemblies</strong></td><td>&#8369;100,000</td><td>&#8369;35,000</td><td>&#8369;65,000</td><td><div class="progress-bar"><span style="width:35%"></span></div></td><td><span class="badge info">Within Limit</span></td></tr>
-            </tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table id="crud-table" data-tools="off"></table></div>
       </section>
     </div>
   </main>
   <div id="footer-placeholder"></div>
 </div>
 
+<script src="../Script/session.js"></script>
 <script src="../Script/admin-core.js"></script>
 </body>
 </html>

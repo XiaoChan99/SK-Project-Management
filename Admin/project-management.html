@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="../Styles/admin.css">
 <script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body data-page="project-management">
+<body data-role="admin" data-page="project-management">
 <noscript>JavaScript is required to use the admin area.</noscript>
 
 <div id="header-placeholder"></div>
@@ -23,54 +23,28 @@
           <p>Create, edit, and organize Sangguniang Kabataan programs and community activities.</p>
         </div>
         <div class="banner-actions">
-          <a href="#add-project" class="btn"><i data-lucide="plus"></i> New Project</a>
+          <button type="button" class="btn" data-crud="new"><i data-lucide="plus"></i> New Project</button>
         </div>
       </section>
 
       <section class="stats-grid">
-        <div class="stat-card"><div class="top"><span>Total Projects</span><i data-lucide="folder-kanban"></i></div><b>14</b><small>FY 2026 program list</small></div>
-        <div class="stat-card"><div class="top"><span>Ongoing</span><i data-lucide="loader"></i></div><b>5</b><small>Currently being implemented</small></div>
-        <div class="stat-card"><div class="top"><span>Upcoming</span><i data-lucide="calendar-clock"></i></div><b>4</b><small>Scheduled to start</small></div>
-        <div class="stat-card"><div class="top"><span>Completed</span><i data-lucide="circle-check"></i></div><b>5</b><small>Liquidated &amp; reported</small></div>
+        <div class="stat-card"><div class="top"><span>Total Projects</span><i data-lucide="folder-kanban"></i></div><b id="st-total">14</b><small>FY 2026 program list</small></div>
+        <div class="stat-card"><div class="top"><span>Ongoing</span><i data-lucide="loader"></i></div><b id="st-ongoing">5</b><small>Currently being implemented</small></div>
+        <div class="stat-card"><div class="top"><span>Upcoming</span><i data-lucide="calendar-clock"></i></div><b id="st-upcoming">4</b><small>Scheduled to start</small></div>
+        <div class="stat-card"><div class="top"><span>Completed</span><i data-lucide="circle-check"></i></div><b id="st-completed">5</b><small>Liquidated &amp; reported</small></div>
       </section>
 
 
-      <div class="two">
-        <section class="panel">
-          <div class="panel-head"><h2><i data-lucide="list"></i> Registered SK Projects</h2></div>
-          <div class="table-wrap">
-            <table data-actions="view,edit,delete">
-              <thead>
-                <tr><th>Project Title</th><th>Schedule</th><th>Allocation</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                <tr><td><strong>SK Livelihood &amp; Barista Training</strong></td><td>Dec 10, 2026</td><td>&#8369;90,000</td><td><span class="badge info">Upcoming</span></td></tr>
-                <tr><td><strong>Inter-Sitio Youth Sports League</strong></td><td>Oct 15 &ndash; Dec 18, 2026</td><td>&#8369;180,000</td><td><span class="badge warn">Ongoing</span></td></tr>
-                <tr><td><strong>Digital Skills &amp; Coding Workshop</strong></td><td>Aug 04 &ndash; Sep 25, 2026</td><td>&#8369;115,000</td><td><span class="badge ok">Completed</span></td></tr>
-                <tr><td><strong>Youth Mental Health &amp; Wellness Forum</strong></td><td>Jul 19, 2026</td><td>&#8369;45,000</td><td><span class="badge ok">Completed</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="panel" id="add-project">
-          <div class="panel-head"><h2><i data-lucide="folder-plus"></i> Add New Project</h2></div>
-          <form class="admin-form" data-msg="Project entry queued.">
-            <div class="fg"><label for="p-name">Project Name</label><input id="p-name" type="text" placeholder="e.g., Barangay Youth Book Drive" required></div>
-            <div class="fg"><label for="p-cat">Committee</label>
-              <select id="p-cat"><option>Education &amp; Youth</option><option>Sports &amp; Recreation</option><option>Environment &amp; DRRM</option><option>Health &amp; Governance</option></select>
-            </div>
-            <div class="fg"><label for="p-bud">Allocated Budget (&#8369;)</label><input id="p-bud" type="number" placeholder="50000" required></div>
-            <div class="fg"><label for="p-desc">Summary</label><textarea id="p-desc" placeholder="Brief description of target youth and deliverables..."></textarea></div>
-            <button type="submit" class="btn dark"><i data-lucide="save"></i> Save Project</button>
-          </form>
-        </section>
-      </div>
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="list"></i> Registered SK Projects</h2></div>
+        <div class="table-wrap"><table id="crud-table" data-tools="off"></table></div>
+      </section>
     </div>
   </main>
   <div id="footer-placeholder"></div>
 </div>
 
+<script src="../Script/session.js"></script>
 <script src="../Script/admin-core.js"></script>
 </body>
 </html>

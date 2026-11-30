@@ -16,7 +16,7 @@
 </aside>
 <section class="auth-panel">
   <a class="auth-back" href="../Landing%20Page/home.html"><i data-lucide="arrow-left"></i> Back to public portal</a>
-  <div class="auth-heading"><h1>Welcome back</h1><p>Sign in to manage SK projects and reports.</p></div>
+  <div class="auth-heading"><h1>Welcome back</h1><p>Sign in to your SK Project Monitor account.</p></div>
   <div class="auth-alert" role="alert" hidden></div>
   <form data-auth-form="login" novalidate>
     <div class="field"><label for="email">Email or username</label>
@@ -31,10 +31,12 @@
       <a href="forgot-password.html">Forgot password?</a></div>
     <button type="submit" class="btn btn-primary btn-block"><i data-lucide="log-in"></i> Sign in</button>
   </form>
-  <p class="auth-footnote">Authorized SK officials only. Need access? Contact your administrator.</p>
+  <p class="auth-footnote">New resident? <a href="register.html">Create an account</a><br>SK officials: need access? Contact your administrator.</p>
+  <p class="hint" style="text-align:center">Demo: <b>admin@skmonitor.ph</b> or <b>resident@skmonitor.ph</b>, any password. Remove once the backend is ready.</p>
 </section>
 </main>
 <script src="https://unpkg.com/lucide@latest"></script>
+<script src="../Script/session.js"></script>
 <script src="../Script/auth.js"></script>
 </body>
 </html>

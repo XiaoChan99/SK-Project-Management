@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voting Station | SK Project Monitor</title>
+<link rel="stylesheet" href="../Styles/admin.css">
+<script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body data-role="admin" data-page="voting-management">
+<noscript>JavaScript is required to use the admin area.</noscript>
+
+<div id="header-placeholder"></div>
+<div id="sidebar-placeholder"></div>
+
+<div class="admin-shell">
+  <main>
+    <div class="wrap">
+      <section class="page-banner">
+        <div>
+          <span class="tag"><i data-lucide="vote"></i> COMMUNITY VOICE</span>
+          <h1>Voting Station</h1>
+          <p>Create polls so residents can vote for priority programs, then watch the results come in.</p>
+        </div>
+        <div class="banner-actions">
+          <a href="#new-poll" class="btn"><i data-lucide="plus"></i> New Poll</a>
+        </div>
+      </section>
+
+      <section class="stats-grid" id="v-stats"></section>
+
+      <div class="two">
+        <div id="v-list"></div>
+
+        <section class="panel" id="new-poll">
+          <div class="panel-head"><h2><i data-lucide="plus-circle"></i> Create a poll</h2></div>
+          <form id="v-form" novalidate>
+            <div class="fg"><label for="v-title">Poll title</label><input id="v-title" name="title" type="text" placeholder="e.g. 2028 Priority Programs" required></div>
+            <div class="fg"><label for="v-desc">Short description</label><textarea id="v-desc" name="desc" rows="3" placeholder="What are residents voting on?"></textarea></div>
+            <div class="fg"><label for="v-opts">Options</label><textarea id="v-opts" name="options" rows="6" placeholder="One option per line&#10;Educational Assistance&#10;Skills Training&#10;Sports Clinic" required></textarea><small>At least two options, one per line.</small></div>
+            <div class="fg"><label for="v-close">Voting closes on</label><input id="v-close" name="closes" type="date" required></div>
+            <div class="actions"><button class="btn dark" type="submit"><i data-lucide="send"></i> Publish poll</button></div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div id="footer-placeholder"></div>
+</div>
+
+<script src="../Script/session.js"></script>
+<script src="../Script/admin-core.js"></script>
+</body>
+</html>

@@ -4,12 +4,24 @@ const AUTH_CONFIG = {
     demo: true,                        // set to false once a backend exists
     loginUrl: "login.html",
     resetUrl: "reset-password.html",
-    homeAfterLogin: "../Admin/dashboard.html"
+    homeAfterLogin: "../Admin/dashboard.html",      // fallback only; the real destination depends on the account's role
+    homeAfterRegister: "../Residents/account-verification.html"
 };
 
 // ---- Backend hook (replace with fetch() to your API) ----
 async function sendRequest(action, data) {
     await new Promise((r) => setTimeout(r, 700));   // simulated latency
+    // Demo mode: accounts come from Script/session.js (declared emails + registered residents).
+    if (AUTH_CONFIG.demo && window.SKAuth) {
+        if (action === "login") {
+            const s = SKAuth.signIn(data.email, data.password);
+            return s ? { ok: true, role: s.role } : { ok: false, message: "That email and password don't match an account." };
+        }
+        if (action === "register") {
+            const r = SKAuth.register({ name: `${data.firstName} ${data.lastName}`.trim(), email: data.email, password: data.password, phone: data.phone, birthdate: data.birthdate, sex: data.sex, purok: data.purok });
+            return r.error ? { ok: false, message: r.error } : { ok: true };
+        }
+    }
     return { ok: true };                            // e.g. return await (await fetch(`/api/${action}`, {...})).json();
 }
 
@@ -108,7 +120,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 if (type === "login") {
                     alertBox(form, "success", "Signed in successfully. Redirecting…");
-                    setTimeout(() => (location.href = AUTH_CONFIG.homeAfterLogin), 900);
+                    // admins → Admin/, residents → Resident/
+                    const dest = res.role && window.SKAuth ? SKAuth.homeFor(res.role) : AUTH_CONFIG.homeAfterLogin;
+                    setTimeout(() => (location.href = dest), 900);
+                    return;
+                }
+                if (type === "register") {
+                    alertBox(form, "success", "Account created. Taking you to account verification…");
+                    setTimeout(() => (location.href = AUTH_CONFIG.homeAfterRegister), 1000);
                     return;
                 }
                 if (type === "forgot") {

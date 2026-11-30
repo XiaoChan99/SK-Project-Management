@@ -430,3 +430,18 @@ footer a:hover { color: var(--primary); }
   .admin-shell { margin: 0; padding: 0; }
   .bone { display: none !important; }
 }
+/* ---------- CRUD dialog (Project Management, Project Monitoring, Budget Management) ---------- */
+/* margin:auto matters: the global "* { margin: 0 }" reset above removes the dialog's built-in centering. */
+.crud-dlg { border: 0; border-radius: 20px; padding: 0; margin: auto; width: min(580px, 94vw); max-height: 90vh; overflow: hidden; box-shadow: var(--shadow-lg); color: var(--text); background: #fff; }
+.crud-form { display: flex; flex-direction: column; max-height: 90vh; }
+.crud-head, .crud-foot { flex-shrink: 0; }
+.crud-dlg::backdrop { background: rgba(12, 24, 5, .55); backdrop-filter: blur(2px); }
+.crud-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--border); }
+.crud-head h3 { font-size: 1.05rem; color: var(--primary-dark); }
+.crud-body { padding: 20px 22px 6px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.crud-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; }
+.crud-err { background: var(--danger-bg); color: var(--danger); border-radius: 10px; padding: 10px 13px; font-size: .86rem; font-weight: 600; margin-bottom: 12px; }
+.crud-kv { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; font-size: .92rem; padding-bottom: 14px; }
+.crud-kv dt { color: var(--muted); font-weight: 600; }
+.crud-kv dd { margin: 0; white-space: pre-line; word-break: break-word; }
+.empty-row td { text-align: center; color: var(--muted); padding: 22px; }

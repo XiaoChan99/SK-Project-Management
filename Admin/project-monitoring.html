@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="../Styles/admin.css">
 <script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body data-page="project-monitoring">
+<body data-role="admin" data-page="project-monitoring">
 <noscript>JavaScript is required to use the admin area.</noscript>
 
 <div id="header-placeholder"></div>
@@ -23,50 +23,21 @@
           <p>Track milestone completion, field inspection notes, and transparency board readiness.</p>
         </div>
         <div class="banner-actions">
-          <button type="button" class="btn" data-toast="Inspection log form opened (demo)."><i data-lucide="clipboard-check"></i> Log Inspection</button>
+          <button type="button" class="btn" data-crud="new"><i data-lucide="plus"></i> New Record</button>
         </div>
       </section>
 
       <section class="stats-grid">
-        <div class="stat-card"><div class="top"><span>Tracked Projects</span><i data-lucide="gauge"></i></div><b>3</b><small>Active implementation</small></div>
-        <div class="stat-card"><div class="top"><span>Avg. Completion</span><i data-lucide="trending-up"></i></div><b>53%</b><small>Across tracked milestones</small></div>
-        <div class="stat-card"><div class="top"><span>Last Inspection</span><i data-lucide="clipboard-check"></i></div><b>Nov 26</b><small>Sports League field visit</small></div>
-        <div class="stat-card"><div class="top"><span>Next Milestone</span><i data-lucide="flag"></i></div><b>Dec 18</b><small>Sports League finals</small></div>
+        <div class="stat-card"><div class="top"><span>Tracked Projects</span><i data-lucide="gauge"></i></div><b id="st-tracked">3</b><small>Active implementation</small></div>
+        <div class="stat-card"><div class="top"><span>Avg. Completion</span><i data-lucide="trending-up"></i></div><b id="st-avg">53%</b><small>Across tracked milestones</small></div>
+        <div class="stat-card"><div class="top"><span>Last Inspection</span><i data-lucide="clipboard-check"></i></div><b id="st-last">Nov 26</b><small id="st-last-sub">Sports League field visit</small></div>
+        <div class="stat-card"><div class="top"><span>Next Milestone</span><i data-lucide="flag"></i></div><b id="st-next">Dec 18</b><small id="st-next-sub">Sports League finals</small></div>
       </section>
 
 
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="gauge"></i> Active Implementation Milestones</h2></div>
-        <div class="table-wrap">
-          <table data-actions="view">
-            <thead>
-              <tr><th>Project</th><th>Current Phase</th><th>Completion</th><th>Last Inspection</th><th>State</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Inter-Sitio Youth Sports League</strong></td>
-                <td>Elimination Round &amp; Uniform Distribution</td>
-                <td>75% &mdash; <div class="progress-bar"><span style="width:75%"></span></div></td>
-                <td>Nov 26, 2026</td>
-                <td><span class="badge warn">On Track</span></td>
-              </tr>
-              <tr>
-                <td><strong>SK Study Hub Wi-Fi &amp; Desk Setup</strong></td>
-                <td>Router &amp; Table Installation</td>
-                <td>60% &mdash; <div class="progress-bar"><span style="width:60%"></span></div></td>
-                <td>Nov 22, 2026</td>
-                <td><span class="badge warn">In Progress</span></td>
-              </tr>
-              <tr>
-                <td><strong>Coastal Clean-Up &amp; Mangrove Care</strong></td>
-                <td>Seedling Procurement</td>
-                <td>25% &mdash; <div class="progress-bar"><span style="width:25%"></span></div></td>
-                <td>Nov 18, 2026</td>
-                <td><span class="badge info">Scheduled</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table id="crud-table" data-tools="off"></table></div>
       </section>
 
       <section class="panel">
@@ -82,6 +53,7 @@
   <div id="footer-placeholder"></div>
 </div>
 
+<script src="../Script/session.js"></script>
 <script src="../Script/admin-core.js"></script>
 </body>
 </html>
