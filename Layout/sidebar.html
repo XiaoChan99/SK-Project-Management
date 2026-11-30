@@ -1,24 +1,27 @@
 <div id="overlay"></div>
-<aside id="drawer" class="admin-sidebar" aria-label="Admin Sidebar">
+<aside id="drawer" aria-label="Main navigation">
   <div class="drawer-head">
-    <span><i data-lucide="layout-grid"></i> Admin Modules</span>
+    <a href="dashboard.html" class="brand" aria-label="SK Project Monitor home">
+      <span class="logos"><img class="logo-img seal" src="sk_logo.jpeg" alt="Barangay seal"></span>
+      <span><b>SK Project Monitor</b><small>Admin Console</small></span>
+    </a>
     <button id="close-btn" type="button" aria-label="Close menu"><i data-lucide="x"></i></button>
   </div>
   
   <div class="workspace">
-    <img class="ws-logo" src="../bg.jpeg" alt="Barangay Cabuloan seal">
-    <span><b>Barangay Cabuloan</b><small>Sta. Catalina, Ilocos Sur &bull; FY 2026</small></span>
+    <img class="ws-logo seal" src="../Images/bg.jpeg" alt="">
+    <span><b>Sangguniang Kabataan</b><small>Brgy. Poblacion &bull; FY 2026</small></span>
   </div>
   
-  <nav id="sidebar-links" class="drawer-nav" aria-label="Admin modules">
+  <nav class="drawer-nav" id="sidebar-links" aria-label="Admin pages">
     <div class="nav-group">
-      <p class="nav-label">Overview</p>
+      <div class="nav-label">Overview</div>
       <ul>
         <li><a href="dashboard.html" data-page="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a></li>
       </ul>
     </div>
     <div class="nav-group">
-      <p class="nav-label">Projects &amp; Funds</p>
+      <div class="nav-label">Programs</div>
       <ul>
         <li><a href="project-management.html" data-page="project-management"><i data-lucide="folder-kanban"></i> Project Management</a></li>
         <li><a href="project-monitoring.html" data-page="project-monitoring"><i data-lucide="activity"></i> Project Monitoring</a></li>
@@ -26,22 +29,17 @@
       </ul>
     </div>
     <div class="nav-group">
-      <p class="nav-label">Communication</p>
+      <div class="nav-label">Records &amp; Community</div>
       <ul>
-        <li><a href="announcements.html" data-page="announcements"><i data-lucide="megaphone"></i> Announcements</a></li>
         <li><a href="documentation.html" data-page="documentation"><i data-lucide="file-text"></i> Documentation</a></li>
-        <li><a href="feedback-management.html" data-page="feedback-management"><i data-lucide="message-square"></i> Feedback Management <span class="nav-count">6</span></a></li>
+        <li><a href="announcements.html" data-page="announcements"><i data-lucide="megaphone"></i> Announcements</a></li>
+        <li><a href="feedback-management.html" data-page="feedback-management"><i data-lucide="message-square"></i> Feedback</a></li>
       </ul>
     </div>
     <div class="nav-group">
-      <p class="nav-label">Insights</p>
+      <div class="nav-label">Insights &amp; Admin</div>
       <ul>
         <li><a href="reports-analytics.html" data-page="reports-analytics"><i data-lucide="chart-column"></i> Reports &amp; Analytics</a></li>
-      </ul>
-    </div>
-    <div class="nav-group">
-      <p class="nav-label">Administration</p>
-      <ul>
         <li><a href="user-management.html" data-page="user-management"><i data-lucide="users"></i> User Management</a></li>
         <li><a href="system-settings.html" data-page="system-settings"><i data-lucide="settings"></i> System Settings</a></li>
       </ul>
@@ -53,6 +51,6 @@
       <div class="row"><span>FY 2026 budget used</span><b>63.8%</b></div>
       <div class="progress-bar"><span style="width:63.8%"></span></div>
     </div>
-    <a class="btn danger-outline sm" href="../Auth/login.html"><i data-lucide="log-out"></i> Log out</a>
+    <a class="btn ghost sm" href="../index.html"><i data-lucide="external-link"></i> View public site</a>
   </div>
 </aside>

@@ -1,62 +1,42 @@
 <header id="header">
   <div class="bar">
     <div class="bar-left">
-      <button id="menu-btn" class="icon-btn" type="button" aria-label="Open menu" aria-expanded="false">
-        <i data-lucide="menu"></i>
-      </button>
-      <a href="dashboard.html" class="brand">
-        <span class="logos"><img class="logo-img" src="../sk_logo.jpeg" alt="Sangguniang Kabataan logo"><img class="logo-img seal" src="../bg.jpeg" alt="Barangay Cabuloan seal"></span>
-        <span><b>SK Project Monitor</b><small>Sangguniang Kabataan Admin</small></span>
+      <button id="menu-btn" class="icon-btn" type="button" aria-label="Open menu" aria-expanded="false"><i data-lucide="menu"></i></button>
+      <a href="dashboard.html" class="brand" aria-label="SK Project Monitor home">
+        <span class="logos"><img class="logo-img seal" src="../Images/bg.jpeg" alt="Barangay seal"></span>
+        <span><b>SK Project Monitor</b><small>Admin Console</small></span>
       </a>
     </div>
     
-    <label class="search" role="search">
+    <label class="search">
       <i data-lucide="search"></i>
-      <input id="global-search" type="search" placeholder="Search pages, projects, records…" autocomplete="off" aria-label="Search the admin portal">
+      <input id="global-search" type="search" placeholder="Search pages or records…" aria-label="Search pages or records" autocomplete="off">
       <kbd>/</kbd>
     </label>
     
     <div class="head-meta">
       <div class="dd-wrap">
-        <button id="notif-btn" class="icon-btn" type="button" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
-          <i data-lucide="bell"></i><span class="dot"></span>
+        <button id="notif-btn" class="icon-btn" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notif-panel">
+          <i data-lucide="bell"></i><span class="count">3</span>
         </button>
-        <div id="notif-panel" class="dropdown" role="menu">
-          <div class="dd-head"><span>Notifications</span><a href="announcements.html">View all</a></div>
-          <a class="dd-item" href="feedback-management.html">
-            <span class="ic"><i data-lucide="message-square"></i></span>
-            <span><b>New feedback from Jessa Marie Flores</b><small>Nov 27, 2026 &bull; Needs a council reply</small></span>
-          </a>
-          <a class="dd-item" href="documentation.html">
-            <span class="ic"><i data-lucide="file-text"></i></span>
-            <span><b>2027 CBYDP draft is under review</b><small>Nov 25, 2026 &bull; Documentation</small></span>
-          </a>
-          <a class="dd-item" href="project-monitoring.html">
-            <span class="ic"><i data-lucide="activity"></i></span>
-            <span><b>Sports League inspection logged</b><small>Nov 26, 2026 &bull; 75% complete</small></span>
-          </a>
-          <a class="dd-item" href="user-management.html">
-            <span class="ic"><i data-lucide="user-plus"></i></span>
-            <span><b>Rafael Torres has not accepted the invite</b><small>Pending invitation</small></span>
-          </a>
+        <div id="notif-panel" class="dropdown" role="region" aria-label="Notifications">
+          <div class="dd-head"><span>Notifications</span><a href="feedback-management.html">View all</a></div>
+          <a class="dd-item" href="feedback-management.html"><span class="ic"><i data-lucide="message-square"></i></span><span><b>New suggestion from Jessa Marie Flores</b><small>Nov 27, 2026 &bull; Feedback</small></span></a>
+          <a class="dd-item" href="documentation.html"><span class="ic"><i data-lucide="file-clock"></i></span><span><b>2027 CBYDP draft awaiting review</b><small>Nov 25, 2026 &bull; Documentation</small></span></a>
+          <a class="dd-item" href="project-monitoring.html"><span class="ic"><i data-lucide="clipboard-check"></i></span><span><b>Inspection logged: Youth Sports League</b><small>Nov 26, 2026 &bull; Monitoring</small></span></a>
         </div>
       </div>
       
-      <a class="icon-btn" href="feedback-management.html" aria-label="Open feedback inbox" title="Feedback inbox">
-        <i data-lucide="message-square"></i><span class="count">6</span>
-      </a>
-      
       <div class="dd-wrap">
-        <button id="user-btn" class="user-chip" type="button" aria-haspopup="true" aria-expanded="false">
+        <button id="user-btn" class="user-chip" type="button" aria-expanded="false" aria-controls="user-panel" aria-label="Account menu">
           <span class="avatar">ER</span>
           <span class="who"><b>Elena Rivera</b><small>SK Chairperson</small></span>
           <i data-lucide="chevron-down"></i>
         </button>
         <div id="user-panel" class="dropdown sm" role="menu">
-          <a class="dd-link" href="../Auth/account-management.html"><i data-lucide="user"></i> My account</a>
-          <a class="dd-link" href="system-settings.html"><i data-lucide="settings"></i> System settings</a>
-          <a class="dd-link" href="../Landing%20Page/index.html"><i data-lucide="external-link"></i> View public site</a>
-          <a class="dd-link danger" href="../Auth/login.html"><i data-lucide="log-out"></i> Log out</a>
+          <a class="dd-item" href="user-management.html" role="menuitem"><i data-lucide="user-round"></i> Manage users</a>
+          <a class="dd-item" href="system-settings.html" role="menuitem"><i data-lucide="settings"></i> System settings</a>
+          <a class="dd-item danger" href="../Auth/login.html" role="menuitem"><i data-lucide="log-out"></i> Sign out</a>
         </div>
       </div>
     </div>

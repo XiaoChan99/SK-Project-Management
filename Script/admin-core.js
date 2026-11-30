@@ -1,5 +1,81 @@
 (async function () {
   const basePath = "../Layout/";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- 0. Bone structure (skeleton) loading ----------
+     Real data stays hidden (see admin.css, body:not(.is-ready)) and animated bones
+     are drawn over each data block until the page is ready. */
+  const BONES = {
+    stat: [
+      "left:20px;top:22px;width:42%;height:12px",
+      "right:20px;top:18px;width:42px;height:42px;border-radius:13px",
+      "left:20px;top:58px;width:58%;height:30px;border-radius:10px",
+      "left:20px;bottom:20px;width:72%;height:10px"
+    ],
+    quick: [
+      "left:16px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:13px",
+      "left:74px;top:calc(50% - 16px);width:55%;height:12px",
+      "left:74px;top:calc(50% + 6px);width:38%;height:10px"
+    ],
+    feed: [
+      "left:0;top:12px;width:36px;height:36px;border-radius:11px",
+      "left:48px;top:16px;width:72%;height:12px",
+      "left:48px;top:36px;width:34%;height:10px"
+    ],
+    timeline: [
+      "left:0;top:2px;width:62%;height:13px",
+      "left:0;top:24px;width:40%;height:10px"
+    ],
+    hbar: [
+      "left:0;top:2px;width:42%;height:13px",
+      "right:0;top:2px;width:26%;height:13px",
+      "left:0;bottom:0;width:100%;height:10px;border-radius:999px"
+    ],
+    sw: [
+      "left:0;top:16px;width:44%;height:13px",
+      "left:0;top:38px;width:66%;height:10px",
+      "right:0;top:50%;margin-top:-13px;width:46px;height:26px;border-radius:999px"
+    ]
+  };
+  const COLW = [72, 58, 46, 64, 52, 68];
+  function addBones(el, specs) {
+    if (el.querySelector(":scope > .bone")) return;
+    specs.forEach((css) => {
+      const b = document.createElement("span");
+      b.className = "bone";
+      b.setAttribute("aria-hidden", "true");
+      b.style.cssText = css;
+      el.appendChild(b);
+    });
+  }
+  function makeBones() {
+    $$(".stat-card").forEach((el) => addBones(el, BONES.stat));
+    $$(".quick").forEach((el) => addBones(el, BONES.quick));
+    $$(".feed li").forEach((el) => addBones(el, BONES.feed));
+    $$(".timeline li").forEach((el) => addBones(el, BONES.timeline));
+    $$(".hbar").forEach((el) => addBones(el, BONES.hbar));
+    $$(".switch-row").forEach((el) => addBones(el, BONES.sw));
+    $$("tbody td").forEach((td, i) => {
+      if (td.colSpan > 1) return;
+      const col = td.cellIndex;
+      let css;
+      if (td.classList.contains("row-actions")) {
+        const n = td.querySelectorAll("button").length || 2;
+        const parts = [];
+        for (let k = 0; k < n; k++) parts.push(`right:${16 + k * 36}px;top:50%;margin-top:-16px;width:32px;height:32px;border-radius:9px`);
+        addBones(td, parts);
+        return;
+      }
+      if (td.querySelector(".badge")) css = "left:16px;top:50%;margin-top:-11px;width:78px;height:22px;border-radius:999px";
+      else if (td.querySelector(".progress-bar") && !td.textContent.trim()) css = "left:16px;top:50%;margin-top:-4px;width:min(110px,70%);height:9px;border-radius:999px";
+      else css = `left:16px;top:50%;margin-top:-6px;width:${col === 0 ? 72 : COLW[(col + i) % COLW.length]}%;max-width:calc(100% - 32px);height:12px`;
+      addBones(td, [css]);
+    });
+  }
+  makeBones();
+
   const slots = [
     ["header-placeholder", `${basePath}header.html`],
     ["sidebar-placeholder", `${basePath}sidebar.html`],
@@ -15,13 +91,23 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       el.innerHTML = await res.text();
     } catch (err) {
+      el.dataset.failed = "1";
       console.warn(`Could not load ${url}:`, err.message, "- open the site through a local web server, not file://");
     }
   }));
 
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const icons = () => window.lucide && window.lucide.createIcons();
+
+  /* Seal image: tries the usual folders; set window.SK_SEAL before this script to force a path */
+  const SEALS = [window.SK_SEAL, "../Images/bg.jpeg", "../Image/bg.jpeg", "../Assets/bg.jpeg", "../Public/bg.jpeg", "../bg.jpeg", "bg.jpeg"].filter(Boolean);
+  $$("img.seal").forEach((img) => {
+    let i = 0;
+    img.addEventListener("error", () => {
+      if (++i < SEALS.length) img.src = SEALS[i];
+      else { const m = document.createElement("span"); m.className = "mark"; m.textContent = "SK"; img.replaceWith(m); }
+    });
+    if (img.complete && img.naturalWidth === 0) img.dispatchEvent(new Event("error"));
+  });
 
   const yearEl = $("#year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
@@ -241,5 +327,40 @@
     if (inp.files[0] && lbl) lbl.textContent = inp.files[0].name;
   }));
 
+  /* ---------- 10. Icons (retry if the Lucide CDN script is slow) ---------- */
   icons();
+  if (!window.lucide) {
+    let tries = 0;
+    const t = setInterval(() => {
+      if (window.lucide) { icons(); clearInterval(t); }
+      else if (++tries > 25) clearInterval(t);
+    }, 200);
+  }
+  window.addEventListener("load", icons);
+
+  /* ---------- 11. Reveal: swap bones for data ---------- */
+  makeBones(); // cover cells created above (row actions)
+  const groups = [".stat-card", ".quick", ".feed li", ".timeline li", ".hbar", ".switch-row", "tbody tr", ".col-chart .bar-fill"];
+  groups.forEach((sel) => {
+    $$(sel).forEach((el, i) => el.style.setProperty("--i", Math.min(i, 12)));
+  });
+  // number count-up for simple stat values (₱ amounts, counts, percentages)
+  function countUp(el) {
+    const m = el.textContent.trim().match(/^(₱?)([\d,]+(?:\.\d+)?)(%?)$/);
+    if (!m) return;
+    const end = parseFloat(m[2].replace(/,/g, ""));
+    const dec = (m[2].split(".")[1] || "").length, hasComma = m[2].includes(",");
+    const fmt = (v) => (hasComma ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec));
+    const start = performance.now(), dur = 900;
+    (function tick(now) {
+      const p = Math.min((now - start) / dur, 1), eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = m[1] + fmt(end * eased) + m[3];
+      if (p < 1) requestAnimationFrame(tick); else el.textContent = m[1] + m[2] + m[3];
+    })(start);
+  }
+  const wait = reduceMotion ? 250 : 900;
+  setTimeout(() => {
+    document.body.classList.add("is-ready");
+    if (!reduceMotion) $$(".stat-card b").forEach(countUp);
+  }, wait);
 })();

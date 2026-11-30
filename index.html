@@ -7,7 +7,7 @@
 <title>SK Project Management Portal</title>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <style>
-:root{--primary:#225808;--primary-light:#518123;--primary-dark:#0C1805;--accent:#B6D455;--lime:#99BD49;--cream:#EBF7A9;--bg:#F3F8E4;--surface:#fff;--text:#12220a;--muted:#56664a;--border:#BBD394;--radius:16px;--shadow:0 6px 24px rgba(34,88,8,.10);--header-h:72px}
+:root{--primary:#225808;--primary-light:#518123;--primary-dark:#0C1805;--accent:#B6D455;--lime:#99BD49;--cream:#EBF7A9;--bg:#F3F8E4;--surface:#fff;--text:#12220a;--muted:#56664a;--border:#BBD394;--radius:16px;--shadow:0 6px 24px rgba(34,88,8,.10);--header-h:78px;--navy:#225808;--gold:#B6D455}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;scroll-padding-top:var(--header-h)}
 body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
@@ -16,20 +16,24 @@ a{color:var(--primary);text-decoration:none}
 i[data-lucide],svg.lucide{width:22px;height:22px;flex-shrink:0}
 :focus-visible{outline:3px solid rgba(153,189,73,.8);outline-offset:2px}
 
-/* Header */
-#header{position:fixed;top:0;left:0;right:0;z-index:50;height:var(--header-h);background:rgba(34,88,8,.96);backdrop-filter:blur(10px);color:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18)}
-.bar{max-width:1200px;margin:auto;height:100%;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.brand{display:flex;align-items:center;gap:12px;color:#fff}
-.logos{display:flex;align-items:center;gap:6px;flex-shrink:0}.logo-img{width:42px;height:42px;border-radius:50%;background:#fff;object-fit:contain;padding:3px;display:block;flex-shrink:0;box-shadow:0 0 0 2px rgba(182,212,85,.45)}.logo-img.seal{padding:0;object-fit:cover}.foot-brand{display:flex;gap:8px;margin-bottom:12px}.foot-brand .logo-img{width:52px;height:52px}
-.brand b{display:block;font-size:1.05rem;line-height:1.2}
-.brand small{font-size:.76rem;opacity:.85}
-.nav{display:flex;gap:2px;list-style:none}
-.nav a{color:#fff;display:flex;align-items:center;gap:6px;padding:8px 11px;border-radius:999px;font-size:.88rem;font-weight:500;opacity:.88;transition:.2s}
-.nav a i{width:16px;height:16px}
-.nav a:hover{background:rgba(255,255,255,.14);opacity:1}
-.nav a.active{background:var(--accent);color:var(--primary-dark);opacity:1}
-#menu-btn{display:none;background:transparent;border:0;color:#fff;cursor:pointer;padding:8px;border-radius:10px}
-#menu-btn:hover{background:rgba(255,255,255,.15)}
+/* Header: navy bar with gold accents */
+#header{position:fixed;top:0;left:0;right:0;z-index:50;height:var(--header-h);background:rgba(34,88,8,.96);backdrop-filter:blur(10px);color:#fff;box-shadow:0 3px 16px rgba(0,0,0,.28);border-bottom:1px solid rgba(255,255,255,.08)}
+.bar{max-width:1320px;margin:auto;height:100%;padding:0 24px;display:flex;align-items:center;gap:24px}
+.brand{display:flex;align-items:center;gap:12px;color:#fff;flex:0 0 auto;white-space:nowrap;min-width:0}
+.logos{display:flex;align-items:center;flex-shrink:0}.logo-img{width:50px;height:50px;border-radius:50%;background:#fff;object-fit:contain;padding:3px;display:block;flex-shrink:0;box-shadow:0 0 0 2px var(--gold)}.logo-img.seal{padding:0;object-fit:cover}.foot-brand{display:flex;gap:8px;margin-bottom:12px}.foot-brand .logo-img{width:52px;height:52px}
+.brand b{display:block;font-size:1.02rem;line-height:1.12;font-weight:800;letter-spacing:.2px;text-transform:uppercase;white-space:nowrap}
+.brand b em{display:block;font-style:normal;color:var(--gold)}
+.brand small{font-size:.7rem;opacity:.92;display:block;white-space:nowrap;margin-top:3px}
+.nav{display:flex;gap:6px;list-style:none;margin-left:auto;white-space:nowrap;min-width:0}
+.nav a{position:relative;white-space:nowrap;color:#fff;display:flex;align-items:center;padding:10px 14px;font-size:.8rem;font-weight:700;letter-spacing:.4px;text-transform:uppercase;opacity:.95;transition:.2s}
+.nav a i{display:none}
+.nav a::after{content:"";position:absolute;left:14px;right:14px;bottom:2px;height:3px;border-radius:3px;background:var(--gold);transform:scaleX(0);transition:transform .2s}
+.nav a:hover::after,.nav a.active::after{transform:scaleX(1)}
+.scan{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;background:var(--gold);color:var(--navy);font-weight:800;font-size:.78rem;letter-spacing:.3px;text-transform:uppercase;padding:10px 16px;border-radius:8px;border:1px solid rgba(0,0,0,.15);transition:.2s}
+.scan:hover{background:#C8E36B;transform:translateY(-1px)}
+.scan i,.scan svg{width:18px;height:18px}
+#menu-btn{margin-left:auto;display:none;width:44px;height:44px;align-items:center;justify-content:center;cursor:pointer;background:transparent;border:2px solid var(--gold);color:var(--gold);border-radius:10px;flex-shrink:0}
+#menu-btn:hover{background:rgba(182,212,85,.18)}
 
 /* Mobile drawer */
 #drawer{position:fixed;top:0;right:0;bottom:0;width:300px;max-width:86vw;background:var(--surface);z-index:100;transform:translateX(100%);transition:transform .3s ease;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
@@ -42,6 +46,16 @@ i[data-lucide],svg.lucide{width:22px;height:22px;flex-shrink:0}
 .drawer-nav a{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;color:var(--text);font-weight:500}
 .drawer-nav a:hover{background:var(--bg);color:var(--primary)}
 .drawer-nav a.active{background:var(--primary);color:#fff}
+
+#drawer{background:#fff}
+.drawer-head{background:var(--navy);padding:20px;border-bottom:3px solid var(--gold)}
+.drawer-head #close-btn{color:var(--gold)}
+.drawer-nav{display:flex;flex-direction:column;gap:4px;padding:14px;flex:1}
+.drawer-nav a{border-radius:10px;color:var(--navy);font-weight:600;padding:12px 14px;border-left:4px solid transparent}
+.drawer-nav a:hover{background:#F3F8E4;color:var(--navy)}
+.drawer-nav a.active{background:var(--navy);color:#fff;border-left-color:var(--gold)}
+.drawer-nav a i{color:var(--gold)}
+.drawer-scan{margin:0 14px 18px;justify-content:center}
 
 /* Sections */
 main{padding-top:var(--header-h)}
@@ -293,8 +307,8 @@ footer a:hover{color:var(--accent)}
 .rv{opacity:0;transform:translateY(18px);transition:opacity .6s,transform .6s}
 .rv.in{opacity:1;transform:none}
 
-@media(max-width:1020px){.nav{display:none}#menu-btn{display:inline-flex}}
-@media(max-width:720px){.two,.foot{grid-template-columns:1fr}.brand small{display:none}.bar{padding:0 16px}.wrap{padding:0 16px}section.block{padding-top:64px}}
+@media(max-width:1120px){.nav,.bar>.scan{display:none}#menu-btn{display:inline-flex}}
+@media(max-width:720px){.two,.foot{grid-template-columns:1fr}.brand small{display:none}.brand b{font-size:.9rem}.logo-img{width:44px;height:44px}.bar{padding:0 16px}.wrap{padding:0 16px}section.block{padding-top:64px}}
 @media(max-width:1020px){.hero-card{grid-template-columns:1fr;padding:36px 28px}.hero-art{min-height:320px;order:2}.hero-right{order:3}.trust{margin-top:28px}}
 @media(max-width:720px){.hero-card{padding:28px 20px;border-radius:20px}#home{padding:20px 0 48px}.c1{right:4px}.c2{left:4px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sk,.ln{animation:none}.rv{opacity:1;transform:none;transition:none}}
@@ -316,9 +330,10 @@ footer a:hover{color:var(--accent)}
   <div class="bar">
     <a href="#home" class="brand">
       <span class="logos"><img class="logo-img seal" src="bg.jpeg" alt="Barangay Cabuloan seal"></span>
-      <span><b>SK Project Management</b><small>Sangguniang Kabataan Public Portal</small></span>
+      <span><b>Project Monitor &amp;<em>Project Plan-Tech</em></b><small>Transparency. Accountability. Progress.</small></span>
     </a>
     <ul class="nav" id="nav"></ul>
+    <a class="scan" href="#contact"><i data-lucide="scan-line"></i>Scan QR</a>
     <button id="menu-btn" aria-label="Open menu" aria-expanded="false"><i data-lucide="menu"></i></button>
   </div>
 </header>
@@ -327,6 +342,7 @@ footer a:hover{color:var(--accent)}
 <aside id="drawer" aria-label="Menu">
   <div class="drawer-head"><span>Navigation</span><button id="close-btn" aria-label="Close menu"><i data-lucide="x"></i></button></div>
   <ul class="drawer-nav" id="drawer-nav"></ul>
+  <a class="scan drawer-scan" href="#contact"><i data-lucide="scan-line"></i>Scan QR</a>
 </aside>
 
 <main>
@@ -542,7 +558,8 @@ const pages=[
   ["reports","Reports","file-text"],["announcements","Announcements","megaphone"],["contact","Contact","phone"],["feedback","Feedback","message-square"]
 ];
 const link=(p,cls)=>`<li><a href="#${p[0]}" data-id="${p[0]}"><i data-lucide="${p[2]}"></i>${p[1]}</a></li>`;
-document.getElementById("nav").innerHTML=pages.map(link).join("");
+const topNav=[["home","Home"],["projects","Projects"],["budget","Budget"],["accomplishments","Accomplishments"],["reports","Documents"],["feedback","Feedback"],["about","About Us"]];
+document.getElementById("nav").innerHTML=topNav.map(p=>`<li><a href="#${p[0]}" data-id="${p[0]}">${p[1]}</a></li>`).join("");
 document.getElementById("drawer-nav").innerHTML=pages.map(link).join("");
 
 const features=[
@@ -565,8 +582,8 @@ menuBtn.onclick=()=>setMenu(true);
 document.getElementById("close-btn").onclick=()=>setMenu(false);
 overlay.onclick=()=>setMenu(false);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")setMenu(false)});
-document.querySelectorAll("#drawer-nav a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));
-window.addEventListener("resize",()=>{if(innerWidth>1020)setMenu(false)});
+document.querySelectorAll("#drawer-nav a,.drawer-scan").forEach(a=>a.addEventListener("click",()=>setMenu(false)));
+window.addEventListener("resize",()=>{if(innerWidth>1120)setMenu(false)});
 
 // Scroll spy
 const links=document.querySelectorAll("#nav a,#drawer-nav a");
