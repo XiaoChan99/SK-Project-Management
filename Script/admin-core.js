@@ -1,27 +1,53 @@
-/* ===== Table CRUD (Project Management, Project Monitoring, Budget Management) =====
-   Records are kept in localStorage (demo). Runs before the page loader below so the tables are drawn first. ===== */
-/* SK Project Monitor – Admin CRUD engine (demo: records live in localStorage, no backend yet)
-   Turns an empty <table id="crud-table" data-tools="off"> into a full Create / Read / Update / Delete table
-   with search, status filter, a form dialog and a details dialog.
-   Load order: session.js → admin-crud.js → admin-crud-pages.js → admin-core.js
+/* SK Project Monitor – Admin area (Firebase Firestore + SweetAlert2)
+   Load as: <script type="module" src="../Script/admin-core.js"> after session.js and the SweetAlert2 script. */
+import { auth } from "./firebase-config.js";
+import { SKStore, SKDoc, friendly, createStaffAccount } from "./admin-store.js";
 
-   When a backend exists, replace load() and save() below with API calls and nothing else needs to change. */
+/* ===== Notifications (Script/notifications.js is loaded here if the page didn't already include it) =====
+   notify(fn) runs fn(SKNotify) as soon as the notification layer is ready. Failures never block an admin action. */
+const _nq = [];
+const notify = (fn) => { const run = (n) => { try { fn(n); } catch (e) { console.warn("[notify]", e); } }; if (window.SKNotify) run(window.SKNotify); else _nq.push(run); };
+if (!window.SKNotify) {
+  const sc = document.createElement("script");
+  sc.src = new URL("./notifications.js", import.meta.url).href;
+  sc.onload = () => { _nq.splice(0).forEach((f) => f(window.SKNotify)); if (window.SKNotify) SKNotify.bindHeader(); };
+  document.head.appendChild(sc);
+}
+window.SKNotifyLater = notify;
+
+/* ===== SweetAlert2 helpers (Yes/No, success, error, toast) ===== */
+const SW = { confirmButtonColor: "#225808", cancelButtonColor: "#56664a", heightAuto: false };
+const hasSwal = () => typeof window.Swal !== "undefined";
+const SKAlert = {
+  toast(msg, icon = "success") {
+    if (!hasSwal()) { alert(msg); return Promise.resolve(); }
+    return Swal.fire({ toast: true, position: "top-end", icon, title: msg, showConfirmButton: false, timer: 2800, timerProgressBar: true });
+  },
+  success(title, text) {
+    if (!hasSwal()) { alert(title + (text ? "\n" + text : "")); return Promise.resolve(); }
+    return Swal.fire({ ...SW, icon: "success", title, text, timer: 1800, timerProgressBar: true, showConfirmButton: false });
+  },
+  error(text, title = "Oops!") {
+    if (!hasSwal()) { alert(text); return Promise.resolve(); }
+    return Swal.fire({ ...SW, icon: "error", title, text });
+  },
+  async confirm(title, text, yes = "Yes, delete it") {
+    if (!hasSwal()) return confirm(title + (text ? "\n" + text : ""));
+    const r = await Swal.fire({ ...SW, icon: "warning", title, text, showCancelButton: true, confirmButtonText: yes, cancelButtonText: "No, cancel", reverseButtons: true, focusCancel: true });
+    return r.isConfirmed;
+  }
+};
+window.SKAlert = SKAlert;
+window.showToast = (m) => SKAlert.toast(m);
+
+/* ===== Table CRUD engine (Projects, Monitoring, Budget, Announcements, Documents, Feedback, Users) =====
+   Turns an empty <table id="crud-table" data-tools="off"> into a Create / Read / Update / Delete table backed by a
+   Firestore collection, with search, status filter, a form dialog and a details dialog. */
 (function () {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const icons = () => window.lucide && window.lucide.createIcons();
-  const toast = (m) => (window.showToast ? window.showToast(m) : alert(m));
-
-  /* ---------- Storage ---------- */
-  function save(key, rows) { try { localStorage.setItem(key, JSON.stringify(rows)); return true; } catch (e) { return false; } }
-  function load(key, seed) {
-    try { const v = JSON.parse(localStorage.getItem(key)); if (Array.isArray(v)) return v; } catch (e) { /* fall through to seed */ }
-    const rows = seed.map((r) => Object.assign({ id: uid() }, r));
-    save(key, rows);
-    return rows;
-  }
 
   /* ---------- Formatting helpers shared with the page configs ---------- */
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -46,15 +72,15 @@
   let fid = 0;
   function fieldHtml(f, row) {
     const id = "cf" + ++fid, v = row ? row[f.name] : f.default;
-    const val = v == null ? "" : v, req = f.req ? " required" : "", full = f.full ? " full" : "";
+    const val = v == null ? "" : (f.format && row ? f.format(v) : v), req = f.req ? " required" : "", full = f.full ? " full" : "", ro = f.readonly || (f.lockOnEdit && row);
     let ctl;
     if (f.type === "select") {
       const opts = typeof f.opts === "function" ? f.opts(row) : f.opts;
-      ctl = `<select id="${id}" name="${f.name}"${req}>${f.ph ? `<option value="">${esc(f.ph)}</option>` : ""}${opts.map((o) => `<option${String(o) === String(val) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+      ctl = `<select id="${id}" name="${f.name}"${req}${ro ? " disabled" : ""}>${f.ph ? `<option value="">${esc(f.ph)}</option>` : ""}${opts.map((o) => `<option${String(o) === String(val) ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
     } else if (f.type === "textarea") {
-      ctl = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}"${req}${f.ph ? ` placeholder="${esc(f.ph)}"` : ""}>${esc(val)}</textarea>`;
+      ctl = `<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}"${req}${ro ? " readonly" : ""}${f.ph ? ` placeholder="${esc(f.ph)}"` : ""}>${esc(val)}</textarea>`;
     } else {
-      const extra = (f.min != null ? ` min="${f.min}"` : "") + (f.max != null ? ` max="${f.max}"` : "") + (f.step ? ` step="${f.step}"` : "") + (f.suggest ? ` list="${id}-list"` : "") + (f.ph ? ` placeholder="${esc(f.ph)}"` : "");
+      const extra = (f.min != null ? ` min="${f.min}"` : "") + (f.max != null ? ` max="${f.max}"` : "") + (f.step ? ` step="${f.step}"` : "") + (f.suggest ? ` list="${id}-list"` : "") + (f.ph ? ` placeholder="${esc(f.ph)}"` : "") + (ro ? " readonly" : "");
       ctl = `<input id="${id}" name="${f.name}" type="${f.type || "text"}" value="${esc(val)}"${req}${extra}>` +
         (f.suggest ? `<datalist id="${id}-list">${f.suggest().map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>` : "");
     }
@@ -66,7 +92,10 @@
     const table = $("#crud-table");
     if (!table) return;
     const panel = table.closest(".panel"), head = $(".panel-head", panel), wrap = $(".table-wrap", panel);
-    let rows = load(cfg.key, cfg.seed);
+    const store = SKStore(cfg.collection);
+    const st = (r) => (cfg.statusOf ? cfg.statusOf(r) : r[cfg.statusField]);
+    const ttl = (r) => r[cfg.titleField] || r.email || "this record";
+    let rows = [], loaded = false;
     const view = { q: "", status: "" };
 
     table.innerHTML = `<thead><tr>${cfg.columns.map((c) => `<th>${c.label}</th>`).join("")}<th class="act">Actions</th></tr></thead><tbody></tbody>`;
@@ -86,13 +115,13 @@
     if (sel) sel.addEventListener("change", () => { view.status = sel.value; draw(); });
 
     function draw() {
-      const shown = rows.filter((r) => (!view.status || r[cfg.statusField] === view.status) && (!view.q || cfg.search(r).toLowerCase().includes(view.q)));
-      tbody.innerHTML = shown.length ? shown.map((r) => `<tr>${cfg.columns.map((c) => `<td>${c.render(r)}</td>`).join("")}<td class="row-actions">
-        <button type="button" class="icon-act" data-crud-act="view" data-id="${r.id}" title="View" aria-label="View"><i data-lucide="eye"></i></button>
-        <button type="button" class="icon-act" data-crud-act="edit" data-id="${r.id}" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button>
-        <button type="button" class="icon-act danger" data-crud-act="delete" data-id="${r.id}" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button></td></tr>`).join("")
-        : `<tr class="empty-row"><td colspan="${cfg.columns.length + 1}">${rows.length ? "No matching records found." : `No ${esc(cfg.noun)}s yet. Use the button at the top to add one.`}</td></tr>`;
-      foot.innerHTML = `<span>Showing ${shown.length} of ${rows.length} record${rows.length === 1 ? "" : "s"}</span><span>${view.q || view.status ? "Filtered" : "All records"}</span>`;
+      const cols = cfg.columns.length + 1;
+      const shown = rows.filter((r) => (!view.status || st(r) === view.status) && (!view.q || cfg.search(r).toLowerCase().includes(view.q)));
+      const btn = (a, id, icon, label, cls) => `<button type="button" class="icon-act${cls ? " " + cls : ""}" data-crud-act="${a}" data-id="${id}" title="${label}" aria-label="${label}"><i data-lucide="${icon}"></i></button>`;
+      tbody.innerHTML = !loaded ? `<tr class="empty-row"><td colspan="${cols}">Loading records\u2026</td></tr>`
+        : shown.length ? shown.map((r) => `<tr>${cfg.columns.map((c) => `<td>${c.render(r)}</td>`).join("")}<td class="row-actions">${btn("view", r.id, "eye", "View")}${btn("edit", r.id, "pencil", "Edit")}${cfg.canDelete === false ? "" : btn("delete", r.id, "trash-2", "Delete", "danger")}</td></tr>`).join("")
+        : `<tr class="empty-row"><td colspan="${cols}">${rows.length ? "No matching records found." : (cfg.canAdd === false ? `No ${esc(cfg.noun)}s yet.` : `No ${esc(cfg.noun)}s yet. Use the button at the top to add one.`)}</td></tr>`;
+      foot.innerHTML = loaded ? `<span>Showing ${shown.length} of ${rows.length} record${rows.length === 1 ? "" : "s"}</span><span>${view.q || view.status ? "Filtered" : "All records"}</span>` : `<span>Loading\u2026</span>`;
       if (cfg.stats) cfg.stats(rows);
       icons();
     }
@@ -101,64 +130,92 @@
     const dlg = document.createElement("dialog");
     dlg.className = "crud-dlg";
     document.body.appendChild(dlg);
-    /* Only the read-only details view closes on a backdrop click. The edit form never does, so a stray
-       click (or releasing a text selection outside the box) can't throw away what you typed. */
+    /* Only the read-only details view closes on a backdrop click, so a stray click never throws away typed data. */
     dlg.addEventListener("click", (e) => { if (e.target === dlg && dlg.dataset.mode === "view") dlg.close(); });
     dlg.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) dlg.close(); });
 
+    /* A native modal <dialog> sits above everything, so hide it while a SweetAlert shows, then bring it back with the typed values intact. */
+    async function overDialog(fn) {
+      const was = dlg.open;
+      if (was) dlg.close();
+      await fn();
+      if (was) { dlg.showModal(); icons(); }
+    }
+
     function openForm(row) {
       const title = (row ? "Edit " : "New ") + cfg.noun;
+      const fields = cfg.fields.filter((f) => !(f.editOnly && !row));
       dlg.dataset.mode = "form";
-      dlg.innerHTML = `<form class="crud-form"><div class="crud-head"><h3>${esc(title)}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
-        <div class="crud-body"><div class="form-grid">${cfg.fields.map((f) => fieldHtml(f, row)).join("")}</div><p class="crud-err" role="alert" hidden></p></div>
+      dlg.innerHTML = `<form class="crud-form" novalidate><div class="crud-head"><h3>${esc(title)}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+        <div class="crud-body"><div class="form-grid">${fields.map((f) => fieldHtml(f, row)).join("")}</div></div>
         <div class="crud-foot"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn dark"><i data-lucide="save"></i> ${row ? "Save changes" : "Save " + esc(cfg.noun)}</button></div></form>`;
-      const form = $("form", dlg), err = $(".crud-err", dlg);
-      form.addEventListener("submit", (e) => {
+      const form = $("form", dlg);
+      form.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (!form.checkValidity()) { await overDialog(() => SKAlert.error("Please fill in all required fields.", "Check your entries")); return; }
         const fd = new FormData(form), data = {};
-        cfg.fields.forEach((f) => {
+        fields.forEach((f) => {
+          if (f.readonly || (f.lockOnEdit && row)) return;
           let v = fd.get(f.name); v = v == null ? "" : String(v).trim();
-          data[f.name] = f.type === "number" ? (v === "" ? 0 : Number(v)) : v;
+          data[f.name] = f.parse ? f.parse(v) : f.type === "number" ? (v === "" ? 0 : Number(v)) : v;
         });
         const problem = cfg.validate ? cfg.validate(data, rows, row) : "";
-        if (problem) { err.textContent = problem; err.hidden = false; return; }
-        if (row) Object.assign(row, data); else rows.unshift(Object.assign({ id: uid() }, data));
-        if (!save(cfg.key, rows)) { err.textContent = "Couldn't save. Browser storage may be full."; err.hidden = false; return; }
-        dlg.close(); draw();
-        toast(row ? `“${data[cfg.titleField]}” was updated.` : `“${data[cfg.titleField]}” was added.`);
+        if (problem) { await overDialog(() => SKAlert.error(problem, "Check your entries")); return; }
+        const submit = $('button[type="submit"]', form);
+        submit.disabled = true;
+        let res;
+        const before = row ? Object.assign({}, row) : null;   // state before this save (used by cfg.after for notifications)
+        try {
+          res = row ? await store.update(row.id, data) : cfg.create ? await cfg.create(data) : await store.add(data);
+        } catch (ex) {
+          submit.disabled = false;
+          await overDialog(() => SKAlert.error(friendly(ex), "Couldn't save"));
+          return;
+        }
+        dlg.close();
+        if (cfg.after) { try { cfg.after({ action: row ? "update" : "create", data, before, res }); } catch (e) { console.warn(e); } }
+        const name = data[cfg.titleField] || (row ? ttl(row) : cfg.noun);
+        SKAlert.success(row ? "Changes saved" : "Added successfully", typeof res === "string" ? res : `\u201C${name}\u201D was ${row ? "updated" : "added"}.`);
       });
       if (!dlg.open) dlg.showModal(); icons();
-      const first = $("input, select, textarea", dlg); if (first) first.focus();
+      const first = $("input:not([readonly]), select:not([disabled]), textarea:not([readonly])", dlg); if (first) first.focus();
     }
 
     function openView(row) {
       const body = cfg.fields.map((f) => { const raw = row[f.name], shown = f.show ? f.show(raw, row) : esc(raw); return `<dt>${esc(f.label)}</dt><dd>${shown === "" || shown == null ? "\u2014" : shown}</dd>`; }).join("");
       dlg.dataset.mode = "view";
-      dlg.innerHTML = `<div class="crud-form"><div class="crud-head"><h3>${esc(row[cfg.titleField])}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+      dlg.innerHTML = `<div class="crud-form"><div class="crud-head"><h3>${esc(ttl(row))}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
         <div class="crud-body"><dl class="crud-kv">${body}</dl></div>
         <div class="crud-foot"><button type="button" class="btn ghost" data-close>Close</button><button type="button" class="btn dark" data-edit="${row.id}"><i data-lucide="pencil"></i> Edit</button></div></div>`;
       if (!dlg.open) dlg.showModal(); icons();
     }
     dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (!b) return; const r = rows.find((x) => x.id === b.dataset.edit); if (r) openForm(r); });
 
-    table.addEventListener("click", (e) => {
+    table.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-crud-act]"); if (!b) return;
       const row = rows.find((x) => x.id === b.dataset.id); if (!row) return;
       const act = b.dataset.crudAct;
       if (act === "view") openView(row);
       if (act === "edit") openForm(row);
       if (act === "delete") {
-        if (!confirm(`Delete “${row[cfg.titleField]}”? This cannot be undone.`)) return;
-        rows = rows.filter((x) => x.id !== row.id); save(cfg.key, rows); draw();
-        toast(`“${row[cfg.titleField]}” was removed.`);
+        const ok = await SKAlert.confirm(`Delete \u201C${ttl(row)}\u201D?`, "This cannot be undone.");
+        if (!ok) return;
+        try {
+          await store.remove(row.id);
+          if (cfg.after) { try { cfg.after({ action: "delete", data: null, before: Object.assign({}, row) }); } catch (e) { console.warn(e); } }
+          SKAlert.success("Deleted", `\u201C${ttl(row)}\u201D was removed.`);
+        } catch (ex) { SKAlert.error(friendly(ex), "Couldn't delete"); }
       }
     });
     document.addEventListener("click", (e) => { if (e.target.closest('[data-crud="new"]')) openForm(null); });
 
     draw();
+    store.subscribe((list) => { rows = list; loaded = true; draw(); },
+      (err) => { rows = []; loaded = true; draw(); SKAlert.error(friendly(err), "Couldn't load records"); });
+    if (cfg.newHash && location.hash === cfg.newHash) openForm(null);
   }
 
-  window.SKCrud = { init, load, fmt, esc };
+  window.SKCrud = { init, fmt, esc };
 })();
 
 /* SK Project Monitor – CRUD setup for Project Management, Project Monitoring and Budget Management.
@@ -166,26 +223,20 @@
 (function () {
   "use strict";
   if (!window.SKCrud) return;
-  const { init, load, fmt, esc } = SKCrud;
+  const { init, fmt, esc } = SKCrud;
   const $ = (id) => document.getElementById(id);
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   const sum = (rows, k) => rows.reduce((s, r) => s + (+r[k] || 0), 0);
   const dup = (rows, row, key, value) => rows.some((r) => r !== row && String(r[key]).trim().toLowerCase() === String(value).trim().toLowerCase());
   const page = document.body.dataset.page;
+  const sk = (k) => String(k || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60);   // short id used to send each notice only once
 
   /* ================= PROJECT MANAGEMENT ================= */
-  const PROJECTS = "sk_projects";
-  const PROJECT_SEED = [
-    { id: "p-livelihood", title: "SK Livelihood & Barista Training", start: "2026-12-10", end: "", allocation: 90000, status: "Upcoming", committee: "Education & Youth", summary: "" },
-    { id: "p-sports", title: "Inter-Sitio Youth Sports League", start: "2026-10-15", end: "2026-12-18", allocation: 180000, status: "Ongoing", committee: "Sports & Recreation", summary: "" },
-    { id: "p-coding", title: "Digital Skills & Coding Workshop", start: "2026-08-04", end: "2026-09-25", allocation: 115000, status: "Completed", committee: "Education & Youth", summary: "" },
-    { id: "p-mental", title: "Youth Mental Health & Wellness Forum", start: "2026-07-19", end: "", allocation: 45000, status: "Completed", committee: "Health & Governance", summary: "" }
-  ];
   const PROJECT_STATUS = ["Upcoming", "Ongoing", "Completed"];
   const PROJECT_TONE = { Upcoming: "info", Ongoing: "warn", Completed: "ok" };
 
   if (page === "project-management") init({
-    key: PROJECTS, seed: PROJECT_SEED, noun: "project", titleField: "title", statusField: "status", statuses: PROJECT_STATUS,
+    collection: "Projects", noun: "project", titleField: "title", statusField: "status", statuses: PROJECT_STATUS,
     fields: [
       { name: "title", label: "Project name", req: 1, full: 1, ph: "e.g., Barangay Youth Book Drive" },
       { name: "committee", label: "Committee", type: "select", opts: ["Education & Youth", "Sports & Recreation", "Environment & DRRM", "Health & Governance"] },
@@ -202,6 +253,13 @@
       { label: "Status", render: (r) => fmt.badge(PROJECT_TONE[r.status], r.status) }
     ],
     search: (r) => [r.title, r.committee, r.status, r.summary].join(" "),
+    after({ action, data, before }) {
+      if (action === "delete") return;
+      const changed = action === "create" || before.status !== data.status;
+      if (!changed) return;
+      notify((N) => N.broadcast("resident", { key: "proj-" + sk(data.title) + "-" + sk(data.status), icon: "folder-kanban", type: "announcement", href: "dashboard.html",
+        text: action === "create" ? `New SK project: ${data.title}${data.start ? " (starts " + fmt.date(data.start) + ")" : ""}.` : `Project update: ${data.title} is now ${data.status}.` }));
+    },
     validate(d, rows, row) {
       if (!d.title) return "Please enter a project name.";
       if (dup(rows, row, "title", d.title)) return "A project with that name already exists.";
@@ -219,15 +277,13 @@
   const MON_STATE = ["Scheduled", "In Progress", "On Track", "Delayed", "Completed"];
   const MON_TONE = { Scheduled: "info", "In Progress": "warn", "On Track": "ok", Delayed: "bad", Completed: "ok" };
 
+  let projectTitles = [];
+  if (page === "project-monitoring") SKStore("Projects").subscribe((r) => { projectTitles = r.map((p) => p.title).filter(Boolean); });
+
   if (page === "project-monitoring") init({
-    key: "sk_monitoring", noun: "monitoring record", titleField: "project", statusField: "state", statuses: MON_STATE,
-    seed: [
-      { project: "Inter-Sitio Youth Sports League", phase: "Elimination Round & Uniform Distribution", completion: 75, inspected: "2026-11-26", state: "On Track", milestone: "Sports League finals", milestoneDate: "2026-12-18", notes: "" },
-      { project: "SK Study Hub Wi-Fi & Desk Setup", phase: "Router & Table Installation", completion: 60, inspected: "2026-11-22", state: "In Progress", milestone: "", milestoneDate: "", notes: "" },
-      { project: "Coastal Clean-Up & Mangrove Care", phase: "Seedling Procurement", completion: 25, inspected: "2026-11-18", state: "Scheduled", milestone: "", milestoneDate: "", notes: "" }
-    ],
+    collection: "Monitoring", noun: "monitoring record", titleField: "project", statusField: "state", statuses: MON_STATE,
     fields: [
-      { name: "project", label: "Project", req: 1, full: 1, ph: "Pick from the list or type a name", suggest: () => load(PROJECTS, PROJECT_SEED).map((p) => p.title) },
+      { name: "project", label: "Project", req: 1, full: 1, ph: "Pick from the list or type a name", suggest: () => projectTitles },
       { name: "phase", label: "Current phase", req: 1, full: 1, ph: "e.g., Venue preparation" },
       { name: "completion", label: "Completion (%)", type: "number", req: 1, min: 0, max: 100, step: 1, show: (v) => v + "%" },
       { name: "state", label: "State", type: "select", opts: MON_STATE },
@@ -244,6 +300,11 @@
       { label: "State", render: (r) => fmt.badge(MON_TONE[r.state], r.state) }
     ],
     search: (r) => [r.project, r.phase, r.state, r.milestone, r.notes].join(" "),
+    after({ action, data, before }) {
+      if (action === "delete" || !data) return;
+      if (data.state === "Delayed" && (!before || before.state !== "Delayed")) notify((N) => N.push(N.ADMIN, { key: "mon-delay-" + sk(data.project) + "-" + (data.inspected || ""), icon: "triangle-alert", type: "general", href: "project-monitoring.html", text: `Delayed: ${data.project} (${data.phase || "no phase"}, ${data.completion}% done).` }));
+      if (data.state === "Completed" && (!before || before.state !== "Completed")) notify((N) => N.broadcast("resident", { key: "mon-done-" + sk(data.project), icon: "party-popper", type: "announcement", href: "dashboard.html", text: `Project completed: ${data.project}.` }));
+    },
     validate(d, rows, row) {
       if (!d.project) return "Please enter the project name.";
       if (d.completion < 0 || d.completion > 100) return "Completion must be between 0 and 100.";
@@ -266,13 +327,7 @@
   const pct = (r) => (r.allocated > 0 ? (r.utilized / r.allocated) * 100 : 0);
 
   if (page === "budget-management") init({
-    key: "sk_budget", noun: "budget line", titleField: "name", statusField: "status", statuses: BUD_STATUS,
-    seed: [
-      { name: "Youth Sports & Recreation", allocated: 250000, utilized: 180000, status: "Active", notes: "" },
-      { name: "Education, Scholarships & ICT", allocated: 300000, utilized: 217500, status: "Published", notes: "" },
-      { name: "Environment, Health & DRRM", allocated: 200000, utilized: 110000, status: "Published", notes: "" },
-      { name: "Council Operations & Assemblies", allocated: 100000, utilized: 35000, status: "Within Limit", notes: "" }
-    ],
+    collection: "Budget", noun: "budget line", titleField: "name", statusField: "status", statuses: BUD_STATUS,
     fields: [
       { name: "name", label: "Budget line", req: 1, full: 1, ph: "e.g., Youth Sports & Recreation" },
       { name: "allocated", label: "Allocated (\u20B1)", type: "number", req: 1, min: 0, step: "any", show: (v) => fmt.peso(v) },
@@ -289,6 +344,11 @@
       { label: "Status", render: (r) => fmt.badge(BUD_TONE[r.status], r.status) }
     ],
     search: (r) => [r.name, r.status, r.notes].join(" "),
+    after({ action, data }) {
+      if (action === "delete" || !data || !(data.allocated > 0)) return;
+      const p = (data.utilized / data.allocated) * 100;
+      if (p >= 90) notify((N) => N.push(N.ADMIN, { key: "bud-" + sk(data.name) + "-" + (p >= 100 ? "full" : "90"), icon: "wallet", type: "general", href: "budget-management.html", text: `Budget alert: ${data.name} is ${p.toFixed(0)}% used (${fmt.peso(data.allocated - data.utilized)} left).` }));
+    },
     validate(d, rows, row) {
       if (!d.name) return "Please enter a budget line name.";
       if (dup(rows, row, "name", d.name)) return "A budget line with that name already exists.";
@@ -302,6 +362,190 @@
       set("st-spent-sub", p.toFixed(1) + "% of total budget"); set("st-bal-sub", (fund ? 100 - p : 0).toFixed(1) + "% remaining");
     }
   });
+
+  /* ================= shared helpers for the pages below ================= */
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  const tsIso = (t) => { const d = t && t.toDate ? t.toDate() : null; return d ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` : ""; };
+  const count = (rows, f, v) => rows.filter((r) => f(r) === v).length;
+
+  /* ================= ANNOUNCEMENTS ================= */
+  const ANN = ["Published", "Scheduled", "Draft"], ANN_TONE = { Published: "ok", Scheduled: "info", Draft: "plain" };
+  if (page === "announcements") init({
+    collection: "Announcements", noun: "notice", titleField: "title", statusField: "visibility", statuses: ANN, newHash: "#post-notice",
+    fields: [
+      { name: "title", label: "Headline", req: 1, full: 1, ph: "e.g., Youth Volunteer Call" },
+      { name: "date", label: "Date", type: "date", req: 1, default: today(), show: (v) => fmt.date(v) },
+      { name: "visibility", label: "Visibility", type: "select", opts: ANN },
+      { name: "body", label: "Message", type: "textarea", rows: 5, full: 1, ph: "Write notice details, venue, and schedule..." }
+    ],
+    columns: [
+      { label: "Title", render: (r) => `<strong>${esc(r.title)}</strong>` },
+      { label: "Date", render: (r) => fmt.date(r.date) },
+      { label: "Visibility", render: (r) => fmt.badge(ANN_TONE[r.visibility], r.visibility) }
+    ],
+    search: (r) => [r.title, r.body, r.visibility].join(" "),
+    after({ action, data, before }) {
+      if (action === "delete" || data.visibility !== "Published") return;
+      if (action === "update" && before.visibility === "Published") return;
+      notify((N) => N.broadcast("resident", { key: "ann-" + sk(data.title) + "-" + (data.date || ""), icon: "megaphone", type: "announcement", href: "dashboard.html", text: `New announcement: ${data.title}.` }));
+    },
+    validate: (d) => (d.title ? "" : "Please enter a headline."),
+    stats(rows) {
+      set("st-total", rows.length); set("st-published", count(rows, (r) => r.visibility, "Published")); set("st-scheduled", count(rows, (r) => r.visibility, "Scheduled"));
+    }
+  });
+
+  /* ================= DOCUMENTATION ================= */
+  const DOC_VIS = ["Public", "Under Review"], DOC_TONE = { Public: "ok", "Under Review": "warn" };
+  if (page === "documentation") init({
+    collection: "Documents", noun: "document", titleField: "title", statusField: "visibility", statuses: DOC_VIS, newHash: "#upload-doc",
+    fields: [
+      { name: "title", label: "Document title", req: 1, full: 1, ph: "e.g., Q4 Liquidation Report" },
+      { name: "type", label: "Type", type: "select", opts: ["Resolution", "Plan", "Financial", "Report", "Draft"] },
+      { name: "reference", label: "Reference no.", ph: "e.g., SK-RES-2026-09" },
+      { name: "filed", label: "Date filed", type: "date", req: 1, default: today(), show: (v) => fmt.date(v) },
+      { name: "visibility", label: "Visibility", type: "select", opts: DOC_VIS },
+      { name: "link", label: "File link", type: "url", full: 1, ph: "https://drive.google.com/...", hint: "Paste a shareable link to the PDF or DOCX (Google Drive, OneDrive, etc.).",
+        show: (v) => (v ? `<a href="${esc(v)}" target="_blank" rel="noopener">Open file</a>` : "") }
+    ],
+    columns: [
+      { label: "Document Title", render: (r) => `<strong>${esc(r.title)}</strong>${r.link ? ` <a href="${esc(r.link)}" target="_blank" rel="noopener" title="Open file">\u2197</a>` : ""}` },
+      { label: "Type", render: (r) => esc(r.type) },
+      { label: "Reference", render: (r) => esc(r.reference || "\u2014") },
+      { label: "Date Filed", render: (r) => fmt.date(r.filed) },
+      { label: "Status", render: (r) => fmt.badge(DOC_TONE[r.visibility], r.visibility) }
+    ],
+    search: (r) => [r.title, r.type, r.reference, r.visibility].join(" "),
+    after({ action, data, before }) {
+      if (action === "delete") return;
+      if (data.visibility === "Public" && !(before && before.visibility === "Public")) notify((N) => N.broadcast("resident", { key: "doc-" + sk(data.title) + "-" + (data.filed || ""), icon: "file-text", type: "announcement", href: "dashboard.html", text: `New public document: ${data.title}${data.type ? " (" + data.type + ")" : ""}.` }));
+      if (action === "create" && data.visibility === "Under Review") notify((N) => N.push(N.ADMIN, { key: "doc-rev-" + sk(data.title), icon: "file-clock", type: "general", href: "documentation.html", text: `Document awaiting review: ${data.title}.` }));
+    },
+    validate(d) {
+      if (!d.title) return "Please enter the document title.";
+      if (d.link && !/^https?:\/\//i.test(d.link)) return "The file link must start with http:// or https://";
+      return "";
+    },
+    stats(rows) {
+      set("st-total", rows.length); set("st-public", count(rows, (r) => r.visibility, "Public")); set("st-review", count(rows, (r) => r.visibility, "Under Review"));
+    }
+  });
+
+  /* ================= FEEDBACK ================= */
+  const FB = ["Pending", "In Action", "Answered", "Withdrawn"], FB_TONE = { Pending: "warn", "In Action": "info", Answered: "ok", Withdrawn: "plain" };
+  if (page === "feedback-management") init({
+    collection: "Feedback", noun: "feedback", titleField: "subject", statusField: "status", statuses: FB, canAdd: false,
+    fields: [
+      { name: "sender", label: "Sender", req: 1, ph: "Name or Anonymous" },
+      { name: "email", label: "Sender email (optional)", type: "email", readonly: 1 },
+      { name: "category", label: "Category", type: "select", opts: ["Suggestion", "Question", "Concern", "Compliment"] },
+      { name: "type", label: "Submitted as", readonly: 1, hint: "Set automatically (website form or Resident Portal)." },
+      { name: "ref", label: "Reference no.", readonly: 1 },
+      { name: "subject", label: "Subject", req: 1, full: 1 },
+      { name: "message", label: "Message", type: "textarea", rows: 4, full: 1 },
+      { name: "status", label: "Status", type: "select", opts: FB, default: "Pending" },
+      { name: "reply", label: "Council reply", type: "textarea", rows: 4, full: 1, ph: "Write the response sent to the sender..." }
+    ],
+    columns: [
+      { label: "Sender", render: (r) => `<strong>${esc(r.sender || "Anonymous")}</strong>` },
+      { label: "Category", render: (r) => esc(r.category) },
+      { label: "Subject", render: (r) => esc(r.subject) },
+      { label: "Submitted", render: (r) => fmt.date(tsIso(r.createdAt)) },
+      { label: "Status", render: (r) => fmt.badge(FB_TONE[r.status || "Pending"], r.status || "Pending") }
+    ],
+    statusOf: (r) => r.status || "Pending",
+    search: (r) => [r.sender, r.category, r.subject, r.message, r.status].join(" "),
+    after({ action, data, before }) {
+      if (action !== "update" || !before || !before.email) return;      // we can only reach residents who sent their email
+      const was = before.status || "Pending", subj = data.subject || before.subject;
+      if (data.status === "Answered" && (was !== "Answered" || (data.reply || "") !== (before.reply || ""))) notify((N) => N.push(before.email, { icon: "message-square", type: "submission", href: "my-submissions.html", text: `The SK replied to your feedback “${subj}”.` }));
+      else if (data.status === "In Action" && was !== "In Action") notify((N) => N.push(before.email, { icon: "hourglass", type: "submission", href: "my-submissions.html", text: `Your feedback “${subj}” is now being acted on.` }));
+    },
+    validate(d) {
+      if (!d.subject) return "Please enter a subject.";
+      if (d.status === "Answered" && !d.reply) return "Write a reply before marking this as Answered.";
+      return "";
+    },
+    stats(rows) {
+      const s = (r) => r.status || "Pending";
+      set("st-total", rows.length); set("st-pending", count(rows, s, "Pending")); set("st-answered", count(rows, s, "Answered")); set("st-action", count(rows, s, "In Action"));
+    }
+  });
+
+  /* ================= USER MANAGEMENT (the "Users" collection: SK member accounts, roles and status) ================= */
+  const USR_TONE = { Active: "ok", Disabled: "bad" };
+  const POSITIONS = ["SK Chairperson", "SK Kagawad", "SK Secretary", "SK Treasurer", "Committee Head", "SK Staff"];
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+  if (page === "user-management") init({
+    collection: "Users", noun: "SK member", titleField: "name", statusField: "status", statuses: ["Active", "Disabled"], canDelete: false,
+    statusOf: (r) => r.status || "Active",
+    async create(d) {
+      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title });
+      return r.emailed
+        ? `Account created for ${d.name}. A link to set their password was emailed to ${d.email}.`
+        : `Account created for ${d.name}, but the setup email couldn't be sent. Ask them to use \u201CForgot password\u201D on the login page.`;
+    },
+    fields: [
+      { name: "name", label: "Full name", req: 1, full: 1, lockOnEdit: 1, ph: "e.g., Maria Santos" },
+      { name: "email", label: "Email", type: "email", req: 1, full: 1, lockOnEdit: 1, ph: "name@email.com", hint: "Used to sign in. New members get an email to set their own password." },
+      { name: "title", label: "Position", full: 1, ph: "Pick or type a position", suggest: () => POSITIONS, hint: "Shown in the header after they sign in." },
+      { name: "role", label: "Role", type: "select", opts: ["Resident", "Admin"], editOnly: 1, format: cap, parse: (v) => v.toLowerCase(), show: cap, hint: "Admins can sign in to this admin area." },
+      { name: "status", label: "Account status", type: "select", opts: ["Active", "Disabled"], default: "Active", editOnly: 1, hint: "Disabled accounts can't sign in." },
+      { name: "verified", label: "Verified resident", type: "select", opts: ["Yes", "No"], editOnly: 1, format: (v) => (v ? "Yes" : "No"), parse: (v) => v === "Yes", show: (v) => (v ? "Yes" : "No") }
+    ],
+    columns: [
+      { label: "Name", render: (r) => `<strong>${esc(r.name || r.email)}</strong>${r.title ? `<br><small>${esc(r.title)}</small>` : ""}` },
+      { label: "Role", render: (r) => fmt.badge(r.role === "admin" ? "info" : "plain", r.role === "admin" ? "SK Member" : "Resident") },
+      { label: "Email", render: (r) => esc(r.email) },
+      { label: "Status", render: (r) => fmt.badge(USR_TONE[r.status || "Active"], r.status || "Active") }
+    ],
+    search: (r) => [r.name, r.email, r.role, r.title, r.status, r.purok].join(" "),
+    after({ action, data, before }) {
+      if (action === "create") { notify((N) => N.push(N.ADMIN, { icon: "user-plus", type: "general", href: "user-management.html", text: `New SK member account created: ${data.name} (${data.title || "SK Staff"}).` })); return; }
+      if (action !== "update" || !before || !before.email) return;
+      if (data.verified === true && !before.verified) notify((N) => N.push(before.email, { key: "verified-" + sk(before.email), icon: "badge-check", type: "account", href: "account-verification.html", text: "Your account was verified by the SK office. You can now apply for programs and vote." }));
+      if (data.role === "admin" && before.role !== "admin") notify((N) => N.push(before.email, { icon: "shield-check", type: "account", href: "dashboard.html", text: "You were given SK admin access." }));
+    },
+    validate(d, rows, row) {
+      if (!row) {
+        if (!d.name) return "Please enter the member's full name.";
+        if (!d.email) return "Please enter an email address.";
+        if (!d.title) return "Please enter the member's position.";
+        if (rows.some((r) => (r.email || "").toLowerCase() === d.email.toLowerCase())) return "An account with that email already exists.";
+        return "";
+      }
+      const me = auth.currentUser && auth.currentUser.uid;
+      if (row.id === me && (d.role !== "admin" || d.status === "Disabled")) return "You can't remove your own admin access or disable your own account.";
+      return "";
+    },
+    stats(rows) {
+      const role = (r) => r.role || "resident";
+      set("st-total", rows.length); set("st-admins", count(rows, role, "admin")); set("st-residents", count(rows, role, "resident"));
+      set("st-disabled", count(rows, (r) => r.status || "Active", "Disabled"));
+    }
+  });
+
+
+  /* ================= SYSTEM SETTINGS (one document: Settings/portal) ================= */
+  if (page === "system-settings") {
+    const ref = SKDoc("Settings", "portal");
+    const fields = () => Array.from(document.querySelectorAll("[data-setting]"));
+    ref.get().then((s) => {
+      if (!s) return;
+      fields().forEach((el) => { const v = s[el.dataset.setting]; if (v === undefined) return; if (el.type === "checkbox") el.checked = !!v; else el.value = v; });
+    }).catch((err) => SKAlert.error(friendly(err), "Couldn't load settings"));
+    document.querySelectorAll("form[data-managed]").forEach((form) => form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      const data = {};
+      form.querySelectorAll("[data-setting]").forEach((el) => { data[el.dataset.setting] = el.type === "checkbox" ? el.checked : el.value.trim(); });
+      const btn = form.querySelector('button[type="submit"]'); btn.disabled = true;
+      try { await ref.save(data); SKAlert.success("Saved", form.dataset.msg || "Settings saved."); }
+      catch (err) { SKAlert.error(friendly(err), "Couldn't save"); }
+      finally { btn.disabled = false; }
+    }));
+  }
 })();
 
 /* ===== Admin Voting page (polls + live results) ===== */
@@ -314,8 +558,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fdate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
   const plus = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-  const toast = (m) => (window.showToast ? window.showToast(m) : alert(m));
-  const icons = () => window.lucide && window.lucide.createIcons();
+    const icons = () => window.lucide && window.lucide.createIcons();
 
   function stats() {
     const polls = SKVotes.list(), open = polls.filter(SKVotes.isOpen);
@@ -359,14 +602,14 @@
     icons();
   }
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-vote-act]"); if (!b) return;
     const id = b.dataset.id, p = SKVotes.get(id); if (!p) return;
     const a = b.dataset.voteAct;
-    if (a === "close") { SKVotes.setStatus(id, "closed"); toast("Voting closed."); }
-    if (a === "reopen") { SKVotes.extend(id, plus(7)); toast("Voting reopened for 7 days."); }
-    if (a === "reset") { if (!confirm(`Reset all votes in “${p.title}”? This cannot be undone.`)) return; SKVotes.resetVotes(id); toast("Votes reset."); }
-    if (a === "delete") { if (!confirm(`Delete the poll “${p.title}” and its votes?`)) return; SKVotes.remove(id); toast("Poll deleted."); }
+    if (a === "close") { if (!(await SKAlert.confirm(`Close voting on \u201C${p.title}\u201D?`, "Residents will no longer be able to vote.", "Yes, close it"))) return; SKVotes.setStatus(id, "closed"); SKAlert.success("Voting closed"); }
+    if (a === "reopen") { if (!(await SKAlert.confirm(`Reopen \u201C${p.title}\u201D?`, "Voting will stay open for 7 more days.", "Yes, reopen it"))) return; SKVotes.extend(id, plus(7)); SKAlert.success("Voting reopened", "Open for 7 days."); }
+    if (a === "reset") { if (!(await SKAlert.confirm(`Reset all votes in \u201C${p.title}\u201D?`, "This cannot be undone.", "Yes, reset votes"))) return; SKVotes.resetVotes(id); SKAlert.success("Votes reset"); }
+    if (a === "delete") { if (!(await SKAlert.confirm(`Delete the poll \u201C${p.title}\u201D?`, "Its votes will be deleted too. This cannot be undone."))) return; SKVotes.remove(id); SKAlert.success("Poll deleted"); }
     draw();
   });
 
@@ -377,13 +620,50 @@
     e.preventDefault();
     const f = form.elements;
     const r = SKVotes.create({ title: f.title.value, desc: f.desc.value, closes: f.closes.value, options: f.options.value.split("\n") });
-    if (!r.ok) return toast(r.error);
+    if (!r.ok) return SKAlert.error(r.error, "Check your entries");
     form.reset(); f.closes.value = plus(14);
-    toast("Poll published. Residents can vote now.");
+    SKAlert.success("Poll published", "Residents can vote now.");
     draw();
   });
 
   draw();
+})();
+
+/* ===== Admin Notifications page (Admin/notifications.html) ===== */
+(function () {
+  "use strict";
+  if (document.body.dataset.page !== "notifications" || document.body.dataset.role !== "admin") return;
+  const app = document.getElementById("app"); if (!app) return;
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const TYPES = [["all", "All"], ["unread", "Unread"], ["submission", "Submissions"], ["event", "Events"], ["program", "Programs"], ["account", "Accounts"], ["general", "General"]];
+  const TONE = { submission: "info", event: "ok", program: "warn", account: "plain", general: "plain" };
+  let f = "all", N = null;
+  const me = () => (window.SKAuth && SKAuth.current() || {}).email || "";
+  const all = () => (N ? N.list(me(), "admin") : []);
+  function draw() {
+    const list = all(), unread = list.filter((n) => !n.read).length;
+    const rows = list.filter((n) => f === "all" || (f === "unread" ? !n.read : (n.type || "general") === f));
+    app.innerHTML = `<section class="panel"><div class="panel-head"><h2><i data-lucide="bell"></i> Notifications</h2>
+      <div class="panel-tools"><select class="tool-select" id="n-filter" aria-label="Filter notifications">${TYPES.map(([v, l]) => `<option value="${v}"${f === v ? " selected" : ""}>${l}${v === "unread" ? " (" + unread + ")" : ""}</option>`).join("")}</select>
+      <button type="button" class="btn ghost sm" data-n-act="readAll"${unread ? "" : " disabled"}><i data-lucide="check-check"></i> Mark all as read</button>
+      <button type="button" class="btn ghost sm" data-n-act="clear"${list.length ? "" : " disabled"}><i data-lucide="trash-2"></i> Clear all</button></div></div>
+      <div class="table-wrap"><table data-tools="off"><thead><tr><th>Notification</th><th>Type</th><th>When</th><th class="act">Actions</th></tr></thead><tbody>${
+        rows.length ? rows.map((n) => `<tr><td><a href="${esc(n.href || "#")}" data-n-act="open" data-id="${n.id}" style="display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit"><i data-lucide="${esc(n.icon)}"></i><span${n.read ? "" : ' style="font-weight:700"'}>${esc(n.text)}</span></a></td><td><span class="badge ${TONE[n.type] || "plain"}">${esc(n.type || "general")}</span></td><td>${esc(N.ago(n.at))}</td><td class="row-actions"><button type="button" class="icon-act" data-n-act="toggle" data-id="${n.id}" title="${n.read ? "Mark as unread" : "Mark as read"}" aria-label="${n.read ? "Mark as unread" : "Mark as read"}"><i data-lucide="${n.read ? "mail" : "mail-open"}"></i></button><button type="button" class="icon-act" data-n-act="del" data-id="${n.id}" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button></td></tr>`).join("")
+        : `<tr class="empty-row"><td colspan="4">${list.length ? "No notifications match this filter." : "You're all caught up."}</td></tr>`}</tbody></table></div></section>`;
+    if (window.lucide) window.lucide.createIcons();
+  }
+  app.addEventListener("change", (e) => { if (e.target.id === "n-filter") { f = e.target.value; draw(); } });
+  app.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-n-act]"); if (!b || !N) return;
+    const a = b.dataset.nAct, id = b.dataset.id, n = all().find((x) => x.id === id);
+    if (a === "open") { N.markRead(me(), id, true); return; }               // the link itself navigates
+    if (a === "toggle" && n) N.markRead(me(), id, !n.read);
+    if (a === "del") N.remove(me(), id);
+    if (a === "readAll") N.markAll(me(), "admin");
+    if (a === "clear" && await SKAlert.confirm("Delete all notifications?", "This only clears your own inbox.", "Yes, clear them")) N.clear(me(), "admin");
+  });
+  draw();
+  notify((n) => { N = n; N.onChange(draw); draw(); });
 })();
 
 /* ===== Admin layout loader ===== */
@@ -506,23 +786,7 @@
   const yearEl = $("#year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 
-  /* ---------- 2. Toast ---------- */
-  window.showToast = function (message) {
-    let toast = $("#admin-toast");
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.id = "admin-toast";
-      toast.className = "toast";
-      toast.setAttribute("role", "status");
-      document.body.appendChild(toast);
-    }
-    toast.innerHTML = `<i data-lucide="circle-check"></i><span></span>`;
-    toast.querySelector("span").textContent = message;
-    icons();
-    toast.classList.add("show");
-    clearTimeout(toast._t);
-    toast._t = setTimeout(() => toast.classList.remove("show"), 3000);
-  };
+  /* ---------- 2. Toast: window.showToast is defined at the top of this file (SweetAlert2) ---------- */
 
   /* ---------- 3. Sidebar active link + mobile drawer ---------- */
   const currentPage = document.body.dataset.page;
@@ -636,17 +900,17 @@
       const btns = keys.map((k) => `<button type="button" class="icon-act ${k === "delete" ? "danger" : ""}" data-act="${k}" title="${ACTIONS[k][1]}" aria-label="${ACTIONS[k][1]}"><i data-lucide="${ACTIONS[k][0]}"></i></button>`).join("");
       tr.insertAdjacentHTML("beforeend", `<td class="row-actions">${btns}</td>`);
     });
-    table.addEventListener("click", (e) => {
+    table.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-act]");
       if (!btn) return;
       const tr = btn.closest("tr");
       const name = tr.cells[0].textContent.trim();
       const act = btn.dataset.act;
       if (act === "delete") {
-        if (!confirm(`Delete “${name}”? This cannot be undone.`)) return;
+        if (!(await SKAlert.confirm(`Delete “${name}”?`, "This cannot be undone."))) return;
         tr.remove();
         table.dispatchEvent(new Event("rows-changed"));
-        window.showToast(`“${name}” was removed.`);
+        SKAlert.success("Deleted", `“${name}” was removed.`);
       } else {
         const verb = { view: "Opening", edit: "Editing", download: "Preparing download for", reply: "Replying to" }[act];
         window.showToast(`${verb} “${name}” (demo).`);
@@ -704,10 +968,10 @@
   });
 
   /* ---------- 9. Forms, demo buttons ---------- */
-  $$("form.admin-form").forEach((form) => {
+  $$("form.admin-form:not([data-managed])").forEach((form) => {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      window.showToast(form.dataset.msg || "Changes saved.");
+      SKAlert.success("Saved", form.dataset.msg || "Changes saved.");
       if (form.dataset.reset !== "off") form.reset();
     });
   });

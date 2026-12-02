@@ -23,49 +23,27 @@
           <p>Publish notices for Katipunan ng Kabataan assemblies, tryouts, and youth registrations.</p>
         </div>
         <div class="banner-actions">
-          <a href="#post-notice" class="btn"><i data-lucide="plus"></i> New Notice</a>
+          <button type="button" class="btn" data-crud="new"><i data-lucide="plus"></i> New Notice</button>
         </div>
       </section>
 
       <section class="stats-grid">
-        <div class="stat-card"><div class="top"><span>Total Notices</span><i data-lucide="bell"></i></div><b>3</b><small>Active &amp; recent</small></div>
-        <div class="stat-card"><div class="top"><span>Published</span><i data-lucide="circle-check"></i></div><b>2</b><small>Visible on the public site</small></div>
-        <div class="stat-card"><div class="top"><span>Scheduled</span><i data-lucide="calendar-clock"></i></div><b>1</b><small>Goes live Dec 02, 2026</small></div>
+        <div class="stat-card"><div class="top"><span>Total Notices</span><i data-lucide="bell"></i></div><b id="st-total">0</b><small>All announcements</small></div>
+        <div class="stat-card"><div class="top"><span>Published</span><i data-lucide="circle-check"></i></div><b id="st-published">0</b><small>Visible on the public site</small></div>
+        <div class="stat-card"><div class="top"><span>Scheduled</span><i data-lucide="calendar-clock"></i></div><b id="st-scheduled">0</b><small>Waiting to go live</small></div>
       </section>
 
-
-      <div class="two">
-        <section class="panel">
-          <div class="panel-head"><h2><i data-lucide="bell"></i> Active &amp; Recent Notices</h2></div>
-          <div class="table-wrap">
-            <table data-actions="view,edit,delete">
-              <thead>
-                <tr><th>Title</th><th>Date</th><th>Visibility</th></tr>
-              </thead>
-              <tbody>
-                <tr><td><strong>Q4 Katipunan ng Kabataan Assembly</strong></td><td>Nov 28, 2026</td><td><span class="badge ok">Published</span></td></tr>
-                <tr><td><strong>Barista &amp; Livelihood Slot Registration</strong></td><td>Nov 21, 2026</td><td><span class="badge ok">Published</span></td></tr>
-                <tr><td><strong>Holiday Sports Championship Schedule</strong></td><td>Dec 02, 2026</td><td><span class="badge info">Scheduled</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="panel" id="post-notice">
-          <div class="panel-head"><h2><i data-lucide="send"></i> Post Announcement</h2></div>
-          <form class="admin-form" data-msg="Announcement saved.">
-            <div class="fg"><label for="a-title">Headline</label><input id="a-title" type="text" placeholder="e.g., Youth Volunteer Call" required></div>
-            <div class="fg"><label for="a-body">Message</label><textarea id="a-body" placeholder="Write notice details, venue, and schedule..."></textarea></div>
-            <button type="submit" class="btn dark"><i data-lucide="megaphone"></i> Publish Notice</button>
-          </form>
-        </section>
-      </div>
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="bell"></i> Active &amp; Recent Notices</h2></div>
+        <div class="table-wrap"><table id="crud-table" data-tools="off"></table></div>
+      </section>
     </div>
   </main>
   <div id="footer-placeholder"></div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
 <script src="../Script/session.js"></script>
-<script src="../Script/admin-core.js"></script>
+<script type="module" src="../Script/admin-core.js"></script>
 </body>
 </html>

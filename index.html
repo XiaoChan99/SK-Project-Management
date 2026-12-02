@@ -407,9 +407,7 @@ footer a:hover{color:var(--accent)}
     </div>
     <div class="board rv">
       <div class="brow hd"><span>Project</span><span>Stage</span><span>Schedule</span><span>Status</span></div>
-      <div class="brow"><div class="ln" style="width:70%"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:50%"></div><div class="ln" style="width:40%"></div></div>
-      <div class="brow"><div class="ln" style="width:55%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:45%"></div><div class="ln" style="width:60%"></div></div>
-      <div class="empty"><i data-lucide="folder-open"></i><h4>No transparency records yet</h4><p>Nothing has been published. Please check again later.</p></div>
+      <div id="board-body"><div class="empty"><i data-lucide="loader"></i><h4>Loading records…</h4></div></div>
     </div>
   </div></section>
 
@@ -420,9 +418,9 @@ footer a:hover{color:var(--accent)}
       <button class="on" data-s="all">All projects</button><button data-s="upcoming">Upcoming</button><button data-s="ongoing">Ongoing</button><button data-s="completed">Completed</button>
     </div>
     <div class="kanban rv" id="kanban" data-f="all">
-      <div class="col" data-s="upcoming"><h3><i data-lucide="calendar-clock"></i> Upcoming <span>0</span></h3><div class="pcard"><div class="ln" style="width:80%"></div><div class="ln" style="width:55%"></div></div><p class="mini">No upcoming projects yet</p></div>
-      <div class="col" data-s="ongoing"><h3><i data-lucide="loader"></i> Ongoing <span>0</span></h3><div class="pcard"><div class="ln" style="width:70%"></div><div class="ln" style="width:60%"></div></div><p class="mini">No ongoing projects yet</p></div>
-      <div class="col" data-s="completed"><h3><i data-lucide="circle-check"></i> Completed <span>0</span></h3><div class="pcard"><div class="ln" style="width:65%"></div><div class="ln" style="width:75%"></div></div><p class="mini">No completed projects yet</p></div>
+      <div class="col" data-s="upcoming"><h3><i data-lucide="calendar-clock"></i> Upcoming <span class="cnt">0</span></h3><div class="col-body" id="col-upcoming" style="display:grid;gap:12px"><p class="mini">Loading…</p></div></div>
+      <div class="col" data-s="ongoing"><h3><i data-lucide="loader"></i> Ongoing <span class="cnt">0</span></h3><div class="col-body" id="col-ongoing" style="display:grid;gap:12px"><p class="mini">Loading…</p></div></div>
+      <div class="col" data-s="completed"><h3><i data-lucide="circle-check"></i> Completed <span class="cnt">0</span></h3><div class="col-body" id="col-completed" style="display:grid;gap:12px"><p class="mini">Loading…</p></div></div>
     </div>
   </div></section>
 
@@ -430,22 +428,19 @@ footer a:hover{color:var(--accent)}
   <section class="band" id="budget"><div class="wrap">
     <div class="bh rv"><span class="bicon"><i data-lucide="wallet"></i></span><div><h2>Budget Transparency</h2><p>Budget documents and financial reports officially released for public viewing.</p></div></div>
     <div class="stat3 rv">
-      <div class="sc"><span class="t"><i data-lucide="piggy-bank"></i> Total allocation</span><b>&mdash;</b><small>Awaiting publication</small></div>
-      <div class="sc"><span class="t"><i data-lucide="receipt"></i> Funds utilized</span><b>&mdash;</b><small>Awaiting publication</small></div>
-      <div class="sc"><span class="t"><i data-lucide="scale"></i> Remaining balance</span><b>&mdash;</b><small>Awaiting publication</small></div>
+      <div class="sc"><span class="t"><i data-lucide="piggy-bank"></i> Total allocation</span><b id="bud-total">&mdash;</b><small id="bud-total-sub">Awaiting publication</small></div>
+      <div class="sc"><span class="t"><i data-lucide="receipt"></i> Funds utilized</span><b id="bud-used">&mdash;</b><small id="bud-used-sub">Awaiting publication</small></div>
+      <div class="sc"><span class="t"><i data-lucide="scale"></i> Remaining balance</span><b id="bud-bal">&mdash;</b><small id="bud-bal-sub">Awaiting publication</small></div>
     </div>
     <div class="panel rv"><h3>Budget breakdown</h3><p>Official financial records will be charted here once published.</p>
-      <div class="chart"><span class="ln" style="height:55%"></span><span class="ln" style="height:80%"></span><span class="ln" style="height:40%"></span><span class="ln" style="height:68%"></span><span class="ln" style="height:30%"></span></div>
-      <div class="empty" style="margin-top:0"><i data-lucide="wallet"></i><h4>No budget records yet</h4><p>There are currently no published budget records.</p></div></div>
+      <div id="budget-chart"><div class="empty" style="margin-top:0"><i data-lucide="loader"></i><h4>Loading…</h4></div></div></div>
   </div></section>
 
   <!-- ACCOMPLISHMENTS -->
   <section class="band" id="accomplishments"><div class="wrap">
     <div class="bh rv"><span class="bicon"><i data-lucide="clipboard-check"></i></span><div><h2>Project Accomplishments</h2><p>Completed projects and initiatives documented by the Sangguniang Kabataan.</p></div></div>
-    <div class="tl rv">
-      <div class="tl-item"><div class="empty" style="margin:0"><i data-lucide="clipboard-list"></i><h4>No accomplishments published yet</h4><p>Completed projects will appear here as a timeline.</p></div></div>
-      <div class="tl-item"><div class="ln" style="width:45%"></div><div class="ln" style="width:85%"></div><div class="ln" style="width:65%"></div></div>
-      <div class="tl-item"><div class="ln" style="width:55%"></div><div class="ln" style="width:75%"></div></div>
+    <div class="tl rv" id="acc-tl">
+      <div class="tl-item"><div class="empty" style="margin:0"><i data-lucide="loader"></i><h4>Loading…</h4></div></div>
     </div>
   </div></section>
 
@@ -453,13 +448,11 @@ footer a:hover{color:var(--accent)}
   <section class="band" id="reports"><div class="wrap">
     <div class="bh rv"><span class="bicon"><i data-lucide="file-text"></i></span><div><h2>Reports and Documents</h2><p>Official reports, project plans, financial documents, and other public records.</p></div></div>
     <div class="tools rv">
-      <label class="search"><i data-lucide="search"></i><input type="search" placeholder="Search documents" aria-label="Search documents"></label>
-      <div class="filters"><button class="on" data-s="all">All</button><button data-s="plans">Plans</button><button data-s="financial">Financial</button><button data-s="reports">Reports</button></div>
+      <label class="search"><i data-lucide="search"></i><input id="doc-search" type="search" placeholder="Search documents" aria-label="Search documents"></label>
+      <div class="filters" id="doc-filters"><button class="on" data-s="all">All</button><button data-s="plans">Plans</button><button data-s="financial">Financial</button><button data-s="reports">Reports</button></div>
     </div>
-    <div class="files rv">
-      <div class="file"><span class="fi"><i data-lucide="file-text"></i></span><div><div class="ln" style="width:60%"></div><div class="ln" style="width:35%"></div></div><div class="ln" style="width:100%"></div></div>
-      <div class="file"><span class="fi"><i data-lucide="file-spreadsheet"></i></span><div><div class="ln" style="width:50%"></div><div class="ln" style="width:30%"></div></div><div class="ln" style="width:100%"></div></div>
-      <div class="file" style="border:0"><div class="empty" style="grid-column:1/-1;margin:0;width:100%"><i data-lucide="file-text"></i><h4>No documents available</h4><p>There are currently no documents available for public viewing.</p></div></div>
+    <div class="files rv" id="docs-list">
+      <div class="file" style="border:0"><div class="empty" style="grid-column:1/-1;margin:0;width:100%"><i data-lucide="loader"></i><h4>Loading…</h4></div></div>
     </div>
   </div></section>
 
@@ -469,10 +462,8 @@ footer a:hover{color:var(--accent)}
       <div class="bh"><span class="bicon"><i data-lucide="megaphone"></i></span><div><h2>Announcements</h2><p>Official notices, updates, and activity announcements.</p></div></div>
       <div class="ring"><div><i data-lucide="megaphone"></i></div></div>
     </div>
-    <div class="feed rv">
-      <div class="post"><span class="pi"><i data-lucide="bell-off"></i></span><div><b>No announcements available</b><p style="color:var(--muted);font-size:.9rem">There are currently no published announcements. Please check again later.</p></div></div>
-      <div class="post"><span class="pi"><i data-lucide="bell"></i></span><div class="g"><div class="ln" style="width:60%"></div><div class="ln" style="width:90%"></div></div></div>
-      <div class="post"><span class="pi"><i data-lucide="bell"></i></span><div class="g"><div class="ln" style="width:45%"></div><div class="ln" style="width:80%"></div></div></div>
+    <div class="feed rv" id="ann-feed">
+      <div class="post"><span class="pi"><i data-lucide="loader"></i></span><div><b>Loading announcements…</b></div></div>
     </div>
   </div></section>
 
@@ -481,11 +472,11 @@ footer a:hover{color:var(--accent)}
     <div class="bh rv"><span class="bicon"><i data-lucide="phone"></i></span><div><h2>Contact Information</h2><p>Reach the Sangguniang Kabataan for inquiries, concerns, and official communications.</p></div></div>
     <div class="ct">
       <div class="ct-card rv"><h3>Office information</h3><p style="opacity:.8">Official details will be provided by the authorized administrators.</p>
-        <div class="crow"><i data-lucide="building"></i><div><small>Office name</small>Not yet provided.</div></div>
-        <div class="crow"><i data-lucide="map-pin"></i><div><small>Office address</small>Not yet provided.</div></div>
-        <div class="crow"><i data-lucide="mail"></i><div><small>Email address</small>Not yet provided.</div></div>
-        <div class="crow"><i data-lucide="phone"></i><div><small>Contact number</small>Not yet provided.</div></div>
-        <div class="crow"><i data-lucide="clock"></i><div><small>Office hours</small>Not yet provided.</div></div>
+        <div class="crow"><i data-lucide="building"></i><div><small>Office name</small><span data-ct="barangay">Not yet provided.</span></div></div>
+        <div class="crow"><i data-lucide="map-pin"></i><div><small>Office address</small><span data-ct="address">Not yet provided.</span></div></div>
+        <div class="crow"><i data-lucide="mail"></i><div><small>Email address</small><span data-ct="contactEmail">Not yet provided.</span></div></div>
+        <div class="crow"><i data-lucide="phone"></i><div><small>Contact number</small><span data-ct="phone">Not yet provided.</span></div></div>
+        <div class="crow"><i data-lucide="clock"></i><div><small>Office hours</small><span data-ct="hours">Not yet provided.</span></div></div>
       </div>
       <div class="ct-side rv">
         <div class="map"><div><i data-lucide="map-pin"></i><p>The office map will appear once an address is provided.</p></div></div>
@@ -580,12 +571,7 @@ document.querySelectorAll(".filters").forEach(g=>g.addEventListener("click",e=>{
   g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
   if(g.dataset.target)document.getElementById(g.dataset.target).dataset.f=b.dataset.s}));
 
-// Feedback form
-document.getElementById("feedback-form").addEventListener("submit",e=>{
-  e.preventDefault();const f=e.target;let s=f.querySelector(".status");
-  if(!s){s=document.createElement("p");s.className="status";s.setAttribute("role","status");f.appendChild(s)}
-  s.innerHTML='<i data-lucide="circle-check"></i><span>Thank you! Your feedback was received. Connect a backend (Formspree, Google Forms, etc.) to store submissions.</span>';
-  if(window.lucide)lucide.createIcons();f.reset()});
+// Feedback form: handled by Script/public-data.js (saves to Firestore)
 
 // Reveal on scroll
 const rv=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");rv.unobserve(e.target)}}),{threshold:.12});
@@ -603,5 +589,7 @@ const minWait=new Promise(r=>setTimeout(r,1300));
 const loaded=document.readyState==="complete"?Promise.resolve():new Promise(r=>addEventListener("load",r));
 Promise.all([minWait,loaded]).then(()=>{sk.classList.add("done");document.body.classList.remove("locked");setTimeout(()=>sk.remove(),600)});
 </script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
+<script type="module" src="../Script/public-data.js"></script>
 </body>
 </html>

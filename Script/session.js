@@ -105,7 +105,27 @@
     if (sess) (root.querySelectorAll ? root.querySelectorAll("[data-user]") : []).forEach((n) => { n.textContent = sess[n.dataset.user] || ""; if (n.dataset.user === "initials") paint(n); });
   };
   new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && tidy(n)))).observe(document.documentElement, { childList: true, subtree: true });
-  document.addEventListener("click", (e) => { if (e.target.closest("[data-signout]")) SKAuth.signOut(); });
+  /* ---- Firebase bridge ----
+     Sign-in/registration now happen in Script/auth.js with Firebase; it writes the sk_session record read above.
+     Here we make sure signing out also ends the Firebase session, and that a stale local session never outlives it. */
+  const fb = () => Promise.all([import("./firebase-config.js"), import("https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js")]);
+  SKAuth.signOutAll = () => { SKAuth.signOut(); return fb().then(([f, a]) => a.signOut(f.auth)).catch(() => {}); };
+  document.addEventListener("click", async (e) => {
+    const el = e.target.closest("[data-signout]"); if (!el) return;
+    e.preventDefault();
+    if (window.Swal) {
+      const r = await Swal.fire({ icon: "question", title: "Sign out?", text: "You will need to sign in again to continue.", showCancelButton: true,
+        confirmButtonText: "Yes, sign out", cancelButtonText: "No, stay", reverseButtons: true, confirmButtonColor: "#225808", cancelButtonColor: "#56664a", heightAuto: false });
+      if (!r.isConfirmed) return;
+    }
+    const h = el.getAttribute("href"), dest = h && h !== "#" ? el.href : LOGIN.resident;
+    SKAuth.signOutAll().then(() => { location.href = dest; });
+  });
+  if (SKAuth.current()) {
+    fb().then(([f, a]) => a.onAuthStateChanged(f.auth, (user) => {
+      if (!user) { SKAuth.signOut(); location.replace(LOGIN.resident); }
+    })).catch(() => {});
+  }
 })();
 
 /* ===== Voting data layer (shared by the resident Voting Station and the admin Voting page) ===== */
@@ -198,10 +218,11 @@
       const poll = { id: uid("poll-"), title: String(title).trim(), desc: String(desc || "").trim(), status: "open", closes,
         options: labels.map((label, i) => ({ id: "o" + (i + 1), label })) };
       all.unshift(poll); write(POLLS, all);
+      if (window.SKNotify) SKNotify.broadcast("resident", { key: "poll-new-" + poll.id, icon: "vote", type: "vote", href: "voting-station.html", text: `New poll: “${poll.title}”. Voting closes ${closes}.` });
       return { ok: true, poll };
     },
-    setStatus(id, status) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.status = status; write(POLLS, all); },
-    extend(id, closes) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.closes = closes; p.status = "open"; write(POLLS, all); },
+    setStatus(id, status) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.status = status; write(POLLS, all); if (status === "closed" && window.SKNotify) { const q = SKVotes.get(id); if (q) SKNotify.broadcast("resident", { icon: "vote", type: "vote", href: "voting-station.html#results", text: `Voting closed: “${q.title}”. See the results.` }); } },
+    extend(id, closes) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.closes = closes; p.status = "open"; write(POLLS, all); if (window.SKNotify) SKNotify.broadcast("resident", { icon: "vote", type: "vote", href: "voting-station.html", text: `Voting reopened: “${p.title}”. You can vote until ${closes}.` }); },
     resetVotes(id) { const b = ballots(); b[id] = {}; write(BALLOTS, b); },
     remove(id) { write(POLLS, polls().filter((p) => p.id !== id)); const b = ballots(); delete b[id]; write(BALLOTS, b); },
     /* Number of real accounts' votes is not separable in this demo, so turnout = total ballots cast. */

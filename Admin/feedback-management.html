@@ -22,40 +22,26 @@
           <h1>Feedback Management</h1>
           <p>Review suggestions, questions, and concerns submitted by youth and community members.</p>
         </div>
-        <div class="banner-actions">
-          <button type="button" class="btn" data-toast="All feedback marked as reviewed (demo)."><i data-lucide="check-check"></i> Mark All Reviewed</button>
-        </div>
       </section>
 
       <section class="stats-grid">
-        <div class="stat-card"><div class="top"><span>Submissions</span><i data-lucide="inbox"></i></div><b>3</b><small>Shown in this list</small></div>
-        <div class="stat-card"><div class="top"><span>Pending</span><i data-lucide="clock"></i></div><b>1</b><small>Needs a council reply</small></div>
-        <div class="stat-card"><div class="top"><span>Answered</span><i data-lucide="circle-check"></i></div><b>1</b><small>Closed with a response</small></div>
-        <div class="stat-card"><div class="top"><span>In Action</span><i data-lucide="wrench"></i></div><b>1</b><small>Being addressed</small></div>
+        <div class="stat-card"><div class="top"><span>Submissions</span><i data-lucide="inbox"></i></div><b id="st-total">0</b><small>All feedback</small></div>
+        <div class="stat-card"><div class="top"><span>Pending</span><i data-lucide="clock"></i></div><b id="st-pending">0</b><small>Needs a council reply</small></div>
+        <div class="stat-card"><div class="top"><span>Answered</span><i data-lucide="circle-check"></i></div><b id="st-answered">0</b><small>Closed with a response</small></div>
+        <div class="stat-card"><div class="top"><span>In Action</span><i data-lucide="wrench"></i></div><b id="st-action">0</b><small>Being addressed</small></div>
       </section>
-
 
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="inbox"></i> Submitted Feedback</h2></div>
-        <div class="table-wrap">
-          <table data-actions="view,reply,delete">
-            <thead>
-              <tr><th>Sender</th><th>Category</th><th>Subject</th><th>Submitted</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><strong>Jessa Marie Flores</strong></td><td>Suggestion</td><td>Add evening review hours at SK Study Hub</td><td>Nov 27, 2026</td><td><span class="badge warn">Pending</span></td></tr>
-              <tr><td><strong>Mark Anthony Cruz</strong></td><td>Question</td><td>Eligibility age for Livelihood Barista Batch</td><td>Nov 24, 2026</td><td><span class="badge ok">Answered</span></td></tr>
-              <tr><td><strong>Anonymous Youth</strong></td><td>Concern</td><td>Replace broken court net in Sitio Mabuhay</td><td>Nov 20, 2026</td><td><span class="badge info">In Action</span></td></tr>
-            </tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table id="crud-table" data-tools="off"></table></div>
       </section>
     </div>
   </main>
   <div id="footer-placeholder"></div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
 <script src="../Script/session.js"></script>
-<script src="../Script/admin-core.js"></script>
+<script type="module" src="../Script/admin-core.js"></script>
 </body>
 </html>

@@ -1,28 +1,138 @@
-/* SK Project Monitor – Authentication & Account scripts
-   FRONT-END ONLY: replace sendRequest() with real API calls when the backend is ready. */
+/* SK Project Monitor – Authentication & Account scripts (Firebase Auth + Firestore + SweetAlert2) */
+import { auth, db } from "./firebase-config.js";
+import {
+    signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification,
+    sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut,
+    setPersistence, browserLocalPersistence, browserSessionPersistence,
+    EmailAuthProvider, reauthenticateWithCredential, updatePassword
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// Firestore collection that holds every account. Each document's "role" field ("admin" or "resident") decides access.
+const USERS = "Users";
+
 const AUTH_CONFIG = {
-    demo: true,                        // set to false once a backend exists
     loginUrl: "login.html",
-    resetUrl: "reset-password.html",
-    homeAfterLogin: "../Admin/dashboard.html",      // fallback only; the real destination depends on the account's role
+    homeByRole: {
+        admin: "../Admin/dashboard.html",
+        resident: "../Residents/dashboard.html"       // change to your resident landing page
+    },
     homeAfterRegister: "../Residents/account-verification.html"
 };
 
-// ---- Backend hook (replace with fetch() to your API) ----
+// ---- Friendly error messages ----
+const ERRORS = {
+    "auth/invalid-credential": "Incorrect email or password.",
+    "auth/user-not-found": "Incorrect email or password.",
+    "auth/wrong-password": "Incorrect email or password.",
+    "auth/invalid-email": "Please enter a valid email address.",
+    "auth/email-already-in-use": "An account with this email already exists.",
+    "auth/weak-password": "That password is too weak. Use at least 8 characters with a mix of types.",
+    "auth/too-many-requests": "Too many attempts. Please wait a few minutes and try again.",
+    "auth/network-request-failed": "Network error. Check your internet connection and try again.",
+    "auth/user-disabled": "This account has been disabled. Contact your administrator.",
+    "auth/expired-action-code": "This reset link has expired. Please request a new one.",
+    "auth/invalid-action-code": "This reset link is invalid or has already been used.",
+    "auth/requires-recent-login": "Please sign in again before changing your password.",
+    "permission-denied": "Your account profile can't be read. Check that your Firestore rules allow reading the Users collection and are published.",
+    "account-disabled": "This account has been disabled. Contact your administrator.",
+    "profile-missing": "No profile was found for this account in the Users collection. The document ID must be exactly the account's UID."
+};
+const friendly = (e) => ERRORS[e.code] || e.message || "Something went wrong. Please try again.";
+
+// ---- SweetAlert2 helpers ----
+const SWAL_BASE = { confirmButtonColor: "#225808", cancelButtonColor: "#56664a", heightAuto: false };
+const swalSuccess = (title, text, opts = {}) => Swal.fire({ ...SWAL_BASE, icon: "success", title, html: text, ...opts });
+const swalError = (text, title = "Oops!") => Swal.fire({ ...SWAL_BASE, icon: "error", title, text });
+const swalRedirect = (title, text, url, ms = 1600) =>
+    Swal.fire({ ...SWAL_BASE, icon: "success", title, text, timer: ms, timerProgressBar: true, showConfirmButton: false, allowOutsideClick: false })
+        .then(() => (location.href = url));
+
+// ---- Firestore profile ----
+async function getProfile(uid) {
+    const snap = await getDoc(doc(db, USERS, uid));     // throws "permission-denied" if the rules block the read
+    return snap.exists() ? snap.data() : null;           // null = no document with this UID in the collection
+}
+
+// Local session record read by Script/session.js (guards, header name/initials, voting).
+const initialsOf = (n) => String(n).split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+function writeSession(user, p) {
+    const role = String(p.role || "resident").trim().toLowerCase();
+    const name = p.name || user.displayName || user.email.split("@")[0];
+    const s = {
+        role, name, initials: initialsOf(name), email: user.email.toLowerCase(),
+        title: role === "admin" ? (p.title || "SK Official") : "Resident",
+        verified: !!p.verified, phone: p.phone || "", birthdate: p.birthdate || "", sex: p.sex || "", purok: p.purok || ""
+    };
+    localStorage.setItem("sk_session", JSON.stringify(s));
+    return s;
+}
+
+// ---- Backend actions ----
 async function sendRequest(action, data) {
-    await new Promise((r) => setTimeout(r, 700));   // simulated latency
-    // Demo mode: accounts come from Script/session.js (declared emails + registered residents).
-    if (AUTH_CONFIG.demo && window.SKAuth) {
-        if (action === "login") {
-            const s = SKAuth.signIn(data.email, data.password);
-            return s ? { ok: true, role: s.role } : { ok: false, message: "That email and password don't match an account." };
+    switch (action) {
+        case "login": {
+            localStorage.removeItem("sk_session");          // never keep an older (e.g. demo admin) session
+            await setPersistence(auth, data.remember ? browserLocalPersistence : browserSessionPersistence);
+            const cred = await signInWithEmailAndPassword(auth, data.email.trim(), data.password);
+            let profile;
+            try { profile = await getProfile(cred.user.uid); }
+            catch (e) { await signOut(auth); throw e; }
+            if (!profile) { await signOut(auth); throw { code: "profile-missing", uid: cred.user.uid }; }
+            if (profile.status === "Disabled") { await signOut(auth); throw { code: "account-disabled" }; }
+            const s = writeSession(cred.user, profile);
+            console.log("[auth] signed in", cred.user.uid, "role:", s.role);
+            return { ok: true, role: s.role, name: s.name };
         }
-        if (action === "register") {
-            const r = SKAuth.register({ name: `${data.firstName} ${data.lastName}`.trim(), email: data.email, password: data.password, phone: data.phone, birthdate: data.birthdate, sex: data.sex, purok: data.purok });
-            return r.error ? { ok: false, message: r.error } : { ok: true };
+        case "register": {
+            localStorage.removeItem("sk_session");
+            const cred = await createUserWithEmailAndPassword(auth, data.email.trim(), data.password);
+            const fullName = `${data.firstName} ${data.lastName}`.trim();
+            await updateProfile(cred.user, { displayName: fullName });
+            const profile = {
+                firstName: data.firstName.trim(), lastName: data.lastName.trim(), name: fullName,
+                email: data.email.trim().toLowerCase(), phone: data.phone, birthdate: data.birthdate,
+                sex: data.sex, purok: data.purok,
+                role: "resident", status: "Active", verified: false
+            };
+            await setDoc(doc(db, USERS, cred.user.uid), { ...profile, createdAt: serverTimestamp() });
+            writeSession(cred.user, profile);
+            try { await sendEmailVerification(cred.user); } catch { /* non-blocking */ }
+            return { ok: true };
+        }
+        case "forgot": {
+            try { await sendPasswordResetEmail(auth, data.email.trim(), { url: new URL("login.html", location.href).href }); }
+            catch (e) { if (e.code !== "auth/user-not-found") throw e; }   // don't reveal which emails exist
+            return { ok: true };
+        }
+        case "reset": {
+            const code = new URLSearchParams(location.search).get("oobCode");
+            if (!code) throw { code: "auth/invalid-action-code" };
+            await confirmPasswordReset(auth, code, data.newPassword);
+            return { ok: true };
+        }
+        case "password": {
+            const user = auth.currentUser;
+            if (!user) throw { code: "auth/requires-recent-login" };
+            await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, data.currentPassword));
+            await updatePassword(user, data.newPassword);
+            return { ok: true };
+        }
+        case "profile": {
+            const user = auth.currentUser;
+            if (!user) throw { code: "auth/requires-recent-login" };
+            const { fullName, phone, purok } = data;
+            if (fullName) await updateProfile(user, { displayName: fullName });
+            const patch = {};
+            if (fullName) patch.name = fullName;
+            if (phone !== undefined) patch.phone = phone;
+            if (purok !== undefined) patch.purok = purok;
+            if (Object.keys(patch).length) await updateDoc(doc(db, USERS, user.uid), patch);
+            if (window.SKAuth) SKAuth.update(patch);
+            return { ok: true };
         }
     }
-    return { ok: true };                            // e.g. return await (await fetch(`/api/${action}`, {...})).json();
+    return { ok: true };
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -80,25 +190,18 @@ document.addEventListener("DOMContentLoaded", () => {
         source.addEventListener("input", check);
     });
 
-    // ---- Reset page: token check ----
+    // ---- Reset page: validate the emailed link ----
     const resetForm = $('[data-auth-form="reset"]');
     if (resetForm) {
-        const token = new URLSearchParams(location.search).get("token");
-        if (!token && !AUTH_CONFIG.demo) {
+        const showInvalid = () => {
             resetForm.hidden = true;
             $("[data-invalid]").hidden = false;
             $(".auth-heading").hidden = true;
-        }
-    }
-
-    // ---- Alerts ----
-    function alertBox(form, type, html) {
-        let box = $(".auth-alert", form.closest(".auth-panel, .panel") || document);
-        if (!box) return;
-        box.className = `auth-alert ${type}`;
-        box.innerHTML = `<i data-lucide="${type === "success" ? "circle-check" : type === "error" ? "circle-alert" : "info"}"></i><div>${html}</div>`;
-        box.hidden = false;
-        icons();
+            icons();
+        };
+        const code = new URLSearchParams(location.search).get("oobCode");
+        if (!code) showInvalid();
+        else verifyPasswordResetCode(auth, code).catch(showInvalid);
     }
 
     // ---- Form handling ----
@@ -114,45 +217,42 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.textContent = "Please wait…";
 
             try {
-                const data = Object.fromEntries(new FormData(form));
-                const res = await sendRequest(type, data);
-                if (!res.ok) throw new Error(res.message || "Something went wrong.");
+                const raw = Object.fromEntries(new FormData(form));
+                const res = await sendRequest(type, raw);
 
                 if (type === "login") {
-                    alertBox(form, "success", "Signed in successfully. Redirecting…");
-                    // admins → Admin/, residents → Resident/
-                    const dest = res.role && window.SKAuth ? SKAuth.homeFor(res.role) : AUTH_CONFIG.homeAfterLogin;
-                    setTimeout(() => (location.href = dest), 900);
+                    const dest = AUTH_CONFIG.homeByRole[res.role] || AUTH_CONFIG.homeByRole.resident;
+                    await swalRedirect("Welcome back!", res.name ? `Signed in as ${res.name}.` : "Signed in successfully.", dest);
                     return;
                 }
                 if (type === "register") {
-                    alertBox(form, "success", "Account created. Taking you to account verification…");
-                    setTimeout(() => (location.href = AUTH_CONFIG.homeAfterRegister), 1000);
+                    await swalRedirect("Account created!", "We sent a verification link to your email. Taking you to account verification…", AUTH_CONFIG.homeAfterRegister, 2200);
                     return;
                 }
                 if (type === "forgot") {
-                    alertBox(form, "success", "If an account exists for that email, a password reset link has been sent." +
-                        (AUTH_CONFIG.demo ? ` <br><a href="${AUTH_CONFIG.resetUrl}?token=demo">Open demo reset link</a>` : ""));
+                    await swalSuccess("Check your email", "If an account exists for that email, a password reset link has been sent.");
+                    form.reset();
+                    return;
                 }
                 if (type === "reset") {
                     form.hidden = true;
                     $(".auth-heading").hidden = true;
-                    $(".auth-alert").hidden = true;
                     $("[data-success]").hidden = false;
                     icons();
+                    await swalSuccess("Password updated", "You can now sign in with your new password.");
                     return;
                 }
                 if (type === "profile") {
-                    alertBox(form, "success", "Profile updated.");
+                    await swalSuccess("Profile updated", "Your changes have been saved.", { timer: 1800, timerProgressBar: true, showConfirmButton: false });
                     updateAvatar();
                 }
                 if (type === "password") {
-                    alertBox(form, "success", "Password changed. Other devices have been signed out.");
+                    await swalSuccess("Password changed", "Your password has been updated.", { timer: 1800, timerProgressBar: true, showConfirmButton: false });
                     form.reset();
                     $$("input", form).forEach((el) => el.dispatchEvent(new Event("input")));
                 }
             } catch (err) {
-                alertBox(form, "error", err.message);
+                await swalError(friendly(err));
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = original;
@@ -180,7 +280,11 @@ document.addEventListener("DOMContentLoaded", () => {
     updateAvatar();
 
     $$('[data-action="revoke"]').forEach((b) => b.addEventListener("click", () => b.closest("li").remove()));
-    $$('[data-action="signout"]').forEach((b) => b.addEventListener("click", () => (location.href = AUTH_CONFIG.loginUrl)));
+    $$('[data-action="signout"]').forEach((b) => b.addEventListener("click", async () => {
+        localStorage.removeItem("sk_session");
+        await signOut(auth);
+        location.href = AUTH_CONFIG.loginUrl;
+    }));
 
     icons();
 });

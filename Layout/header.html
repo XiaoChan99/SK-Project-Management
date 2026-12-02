@@ -25,15 +25,13 @@
       <div class="dd-wrap">
         <button id="notif-btn" class="icon-btn" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notif-panel">
           <i data-lucide="bell"></i>
-          <span class="count" data-role="admin">3</span>
+          <span class="count" data-role="admin" data-unread>0</span>
           <span class="count" data-role="resident" data-unread>0</span>
         </button>
         <div id="notif-panel" class="dropdown" role="region" aria-label="Notifications">
           <!-- admin -->
-          <div class="dd-head" data-role="admin"><span>Notifications</span><a href="feedback-management.html">View all</a></div>
-          <a class="dd-item" data-role="admin" href="feedback-management.html"><span class="ic"><i data-lucide="message-square"></i></span><span><b>New suggestion from Jessa Marie Flores</b><small>Nov 27, 2026 &bull; Feedback</small></span></a>
-          <a class="dd-item" data-role="admin" href="documentation.html"><span class="ic"><i data-lucide="file-clock"></i></span><span><b>2027 CBYDP draft awaiting review</b><small>Nov 25, 2026 &bull; Documentation</small></span></a>
-          <a class="dd-item" data-role="admin" href="project-monitoring.html"><span class="ic"><i data-lucide="clipboard-check"></i></span><span><b>Inspection logged: Youth Sports League</b><small>Nov 26, 2026 &bull; Monitoring</small></span></a>
+          <div class="dd-head" data-role="admin"><span>Notifications</span><a href="notifications.html">View all</a></div>
+          <div id="adm-notif-list" data-role="admin"></div>
           <!-- resident (list is filled by resident.js) -->
           <div class="dd-head" data-role="resident"><span>Notifications</span><a href="notifications.html">View all</a></div>
           <div id="res-notif-list" data-role="resident"></div>

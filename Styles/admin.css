@@ -445,3 +445,10 @@ footer a:hover { color: var(--primary); }
 .crud-kv dt { color: var(--muted); font-weight: 600; }
 .crud-kv dd { margin: 0; white-space: pre-line; word-break: break-word; }
 .empty-row td { text-align: center; color: var(--muted); padding: 22px; }
+
+/* ===== SweetAlert2 (confirmations, success, errors, toasts) ===== */
+.swal2-container{z-index:5000}
+.swal2-popup{font-family:inherit;border-radius:16px}
+.swal2-title{color:#225808}
+.swal2-styled.swal2-confirm,.swal2-styled.swal2-cancel{font-weight:700;border-radius:10px}
+.swal2-styled:focus-visible{box-shadow:0 0 0 3px rgba(136,180,58,.5)!important}

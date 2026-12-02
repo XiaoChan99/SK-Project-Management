@@ -89,10 +89,11 @@
       const poll = { id: uid("poll-"), title: String(title).trim(), desc: String(desc || "").trim(), status: "open", closes,
         options: labels.map((label, i) => ({ id: "o" + (i + 1), label })) };
       all.unshift(poll); write(POLLS, all);
+      if (window.SKNotify) SKNotify.broadcast("resident", { key: "poll-new-" + poll.id, icon: "vote", type: "vote", href: "voting-station.html", text: `New poll: “${poll.title}”. Voting closes ${closes}.` });
       return { ok: true, poll };
     },
-    setStatus(id, status) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.status = status; write(POLLS, all); },
-    extend(id, closes) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.closes = closes; p.status = "open"; write(POLLS, all); },
+    setStatus(id, status) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.status = status; write(POLLS, all); if (status === "closed" && window.SKNotify) { const q = SKVotes.get(id); if (q) SKNotify.broadcast("resident", { icon: "vote", type: "vote", href: "voting-station.html#results", text: `Voting closed: “${q.title}”. See the results.` }); } },
+    extend(id, closes) { const all = polls(), p = all.find((x) => x.id === id); if (!p) return; p.closes = closes; p.status = "open"; write(POLLS, all); if (window.SKNotify) SKNotify.broadcast("resident", { icon: "vote", type: "vote", href: "voting-station.html", text: `Voting reopened: “${p.title}”. You can vote until ${closes}.` }); },
     resetVotes(id) { const b = ballots(); b[id] = {}; write(BALLOTS, b); },
     remove(id) { write(POLLS, polls().filter((p) => p.id !== id)); const b = ballots(); delete b[id]; write(BALLOTS, b); },
     /* Number of real accounts' votes is not separable in this demo, so turnout = total ballots cast. */

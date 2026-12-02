@@ -1,5 +1,5 @@
 /* SK Project Monitor – Resident module (demo: data lives in localStorage, no backend yet)
-   Load order on every resident page: Script/session.js → Script/resident.js → Script/admin-core.js */
+   Load order on every resident page: Script/session.js → Script/notifications.js → Script/resident.js → Script/admin-core.js */
 (function () {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
@@ -16,6 +16,7 @@
   const app = $("#app");
   const me = (window.SKAuth && window.SKAuth.current()) || { email: "resident@skmonitor.ph", name: "Jessa Marie Flores", verified: true };
   const demo = me.email === "resident@skmonitor.ph";
+  const N = window.SKNotify;   // shared notification layer (Script/notifications.js)
 
   /* ---------- Shared catalogue (admin-managed in the real system) ---------- */
   const EVENTS = [
@@ -82,9 +83,17 @@
   let db = null;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* ignore */ }
   if (!db) { db = seed(); save(); }
+  if (N && db.notifs && db.notifs.length) { N.importLegacy(me.email, db.notifs); db.notifs = []; save(); }   // move old notifications into the shared inbox
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* ignore */ } }
   const ref = (p) => p + "-" + ++db.seq;
-  const notify = (text, icon, href) => db.notifs.unshift({ id: "n" + Date.now(), icon, text, date: day(0), read: false, href });
+  /* ---------- Notifications: every transaction goes through notify() ----------
+     notify(text, icon, href, type, adminText) tells THIS resident, and (when adminText is given) also drops an alert in the SK admin inbox. */
+  const ADMIN_PAGE = { submission: "feedback-management.html", verify: "dashboard.html", registration: "dashboard.html", application: "dashboard.html", vote: "dashboard.html", account: "dashboard.html" };
+  const notify = (text, icon, href, type, adminText) => {
+    if (!N) return;
+    N.push(me.email, { text, icon, href, type: type || "general" });
+    if (adminText) N.push(N.ADMIN, { text: `${me.name}: ${adminText}`, icon, href: ADMIN_PAGE[type] || "dashboard.html", type: type || "general" });
+  };
 
   /* ---------- Small view helpers ---------- */
   const TONE = { Verified: "ok", Confirmed: "ok", Attended: "ok", Resolved: "ok", Approved: "ok", Received: "info", Submitted: "info", "In review": "warn", "Pending review": "warn", Waitlisted: "warn", Unverified: "warn", "Document check": "warn", Evaluation: "warn", Cancelled: "bad", Withdrawn: "bad", Absent: "bad", "Not approved": "bad" };
@@ -111,7 +120,15 @@
   const myReg = (eid) => db.regs.find((r) => r.eid === eid && r.status !== "Cancelled");
   const slotsLeft = (e) => Math.max(0, e.cap - e.taken - (myReg(e.id) ? 1 : 0));
   const appStatus = (a) => (a.withdrawn ? "Withdrawn" : a.stage >= 3 ? a.result || "Approved" : STAGES[a.stage]);
-  const unread = () => db.notifs.filter((n) => !n.read).length;
+  const unread = () => (N ? N.unread(me.email, "resident") : 0);
+  const inbox = () => (N ? N.list(me.email, "resident") : []);
+  const nview = { f: "all" };
+  const NTYPES = [["all", "All"], ["unread", "Unread"], ["event", "Activities and events"], ["program", "Programs"], ["submission", "My submissions"], ["vote", "Voting"], ["account", "Account"], ["announcement", "Announcements"]];
+  const nfilter = (list) => list.filter((n) => nview.f === "all" || (nview.f === "unread" ? !n.read : (n.type || "general") === nview.f));
+  const nrows = () => {
+    const rows = nfilter(inbox());
+    return rows.length ? rows.map((n) => `<div class="n-row" style="display:flex;align-items:center;gap:6px"><button class="n-item ${n.read ? "" : "unread"}" style="flex:1;min-width:0" data-do="read:${n.id}"><span class="ic"><i data-lucide="${esc(n.icon)}"></i></span><span><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></span></button><span class="row-actions"><button class="icon-act" data-do="toggleRead:${n.id}" title="${n.read ? "Mark as unread" : "Mark as read"}" aria-label="${n.read ? "Mark as unread" : "Mark as read"}"><i data-lucide="${n.read ? "mail" : "mail-open"}"></i></button><button class="icon-act" data-do="delNotif:${n.id}" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button></span></div>`).join("") : empty("bell", nview.f === "all" ? "You're all caught up" : "Nothing here", nview.f === "all" ? "New updates will show here." : "No notifications match this filter.");
+  };
   const progName = (id) => (PROGRAMS.find((p) => p.id === id) || {}).name || id;
 
   const eventCard = (e) => {
@@ -140,7 +157,7 @@
           <a class="quick" href="community-participation.html#surveys"><span class="qi"><i data-lucide="clipboard-list"></i></span><span><b>Answer a survey</b><small>${SURVEYS.length - db.surveys.length} waiting for you</small></span></a>
           <a class="quick" href="youth-organizations.html#directory"><span class="qi"><i data-lucide="building-2"></i></span><span><b>Find an organization</b><small>${ORGS.length} youth groups</small></span></a></div>
         <div class="two even">${panel("Your upcoming activities", "calendar-check", upcoming.length ? feed(upcoming.slice(0, 4).map(({ r, e }) => `<li><div class="ic"><i data-lucide="calendar-days"></i></div><div><b>${esc(e.title)}</b><small>${fdate(e.date)} · ${e.time} · ${badge(r.status)}</small></div></li>`)) : empty("calendar-plus", "No registrations yet", "Pick an activity to join."), `<a class="btn ghost sm" href="activities-events.html#registrations">View all</a>`)}
-        ${panel("Recent notifications", "bell", db.notifs.length ? feed(db.notifs.slice(0, 4).map((n) => `<li><div class="ic"><i data-lucide="${n.icon}"></i></div><div><b>${esc(n.text)}</b><small>${fdate(n.date)}</small></div></li>`)) : empty("bell", "All caught up", "New updates will show here."), `<a class="btn ghost sm" href="notifications.html">View all</a>`)}</div>`;
+        ${panel("Recent notifications", "bell", inbox().length ? feed(inbox().slice(0, 4).map((n) => `<li><div class="ic"><i data-lucide="${esc(n.icon)}"></i></div><div><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></div></li>`)) : empty("bell", "All caught up", "New updates will show here."), `<a class="btn ghost sm" href="notifications.html">View all</a>`)}</div>`;
     },
 
     "my-profile"() {
@@ -247,8 +264,9 @@
     },
 
     notifications() {
-      return banner("Notifications", "Updates on your registrations, applications and submissions.", unread() ? `<button class="btn" data-do="readAll"><i data-lucide="check-check"></i>Mark all as read</button>` : "") +
-        panel("Inbox", "bell", db.notifs.length ? `<div class="n-list">${db.notifs.map((n) => `<button class="n-item ${n.read ? "" : "unread"}" data-do="read:${n.id}"><span class="ic"><i data-lucide="${n.icon}"></i></span><span><b>${esc(n.text)}</b><small>${fdate(n.date)}</small></span></button>`).join("")}</div>` : empty("bell", "You're all caught up", "New updates will show here."));
+      const all = inbox();
+      return banner("Notifications", "Updates on your registrations, applications and submissions.", (unread() ? `<button class="btn" data-do="readAll"><i data-lucide="check-check"></i>Mark all as read</button>` : "") + (all.length ? `<button class="btn ghost" data-do="clearNotifs"><i data-lucide="trash-2"></i>Clear all</button>` : "")) +
+        panel("Inbox", "bell", `<div class="filters"><select data-nfilter aria-label="Filter notifications">${NTYPES.map(([v, l]) => `<option value="${v}"${nview.f === v ? " selected" : ""}>${l}${v === "unread" ? ` (${unread()})` : ""}</option>`).join("")}</select></div><div class="n-list" id="n-list">${nrows()}</div>`);
     },
 
     "my-submissions"() {
@@ -271,8 +289,8 @@
   function submit(type, pre, subject, body, meta) {
     const s = { ref: ref(pre), type, subject, body, meta, date: day(0), status: "Received" };
     db.subs.unshift(s);
-    notify(`${type} received: ${subject}`, "inbox", "my-submissions.html");
-    save(); toast(`${type} sent. Your reference is ${s.ref}.`); draw();
+    notify(`${type} received: ${subject}. Reference ${s.ref}.`, "inbox", "my-submissions.html", "submission", `new ${type.toLowerCase()} “${subject}” (${s.ref})`);
+    save(); pushSubs(); toast(`${type} sent. Your reference is ${s.ref}.`); draw();
   }
 
   /* ---------- Form handlers ---------- */
@@ -290,7 +308,7 @@
       const poll = SKVotes.get(d.pid), r = SKVotes.vote(d.pid, me.email, d.opt);
       if (!r.ok) return toast(r.error);
       const pick = poll.options.find((o) => o.id === d.opt).label;
-      notify(`Your vote in “${poll.title}” was ${r.changed ? "changed to" : "recorded:"} ${pick}.`, "vote", "voting-station.html#results");
+      notify(`Your vote in “${poll.title}” was ${r.changed ? "changed to" : "recorded:"} ${pick}.`, "vote", "voting-station.html#results", "vote");
       save(); toast(r.changed ? "Vote updated." : "Vote recorded. Thank you!"); location.hash = "results"; draw();
     },
     register(d) {
@@ -298,25 +316,26 @@
       if (myReg(e.id)) return toast("You're already registered for this activity.");
       const full = slotsLeft(e) === 0;
       db.regs.unshift({ eid: e.id, date: day(0), status: full ? "Waitlisted" : "Confirmed", shirt: d.shirt, phone: d.phone });
-      notify(`${full ? "You're on the waitlist for" : "You're confirmed for"} ${e.title}.`, "calendar-check", "activities-events.html#registrations");
+      notify(`${full ? "You're on the waitlist for" : "You're confirmed for"} ${e.title}.`, "calendar-check", "activities-events.html#registrations", "event", `${full ? "joined the waitlist for" : "registered for"} ${e.title}`);
       save(); toast(full ? "Added to the waitlist." : "Registration confirmed."); location.hash = "registrations"; draw();
     },
     apply(d) {
       if (db.apps.some((a) => a.pid === d.pid && !a.withdrawn)) return toast("You already have an application for this program.");
       const a = { ref: ref("AP"), pid: d.pid, date: day(0), stage: 0 };
       db.apps.unshift(a);
-      notify(`Application ${a.ref} for ${progName(d.pid)} was submitted.`, "file-check", "youth-programs.html#tracking");
+      notify(`Application ${a.ref} for ${progName(d.pid)} was submitted.`, "file-check", "youth-programs.html#tracking", "program", `submitted application ${a.ref} for ${progName(d.pid)}`);
       save(); toast(`Application submitted. Reference ${a.ref}.`); location.hash = "tracking"; draw();
     },
     profile(d) {
       Object.assign(db.profile, { name: d.name, phone: d.phone, birthdate: d.birthdate, sex: d.sex, purok: d.purok, address: d.address, occupation: d.occupation });
       save(); if (window.SKAuth) SKAuth.update({ name: d.name, phone: d.phone, purok: d.purok });
       $$("[data-user=name]").forEach((n) => (n.textContent = d.name));
+      notify("Your profile was updated.", "user-round-check", "my-profile.html", "account");
       toast("Profile saved."); draw();
     },
     verify(d) {
       db.verif = { status: "Pending review", idType: d.idType, idNo: d.idNo };
-      notify("Your ID was submitted. The SK office will review it within 2 working days.", "badge-check", "account-verification.html");
+      notify("Your ID was submitted. The SK office will review it within 2 working days.", "badge-check", "account-verification.html", "account", `submitted an ID for verification (${d.idType})`);
       save(); toast("Submitted for review."); draw();
     }
   };
@@ -335,7 +354,7 @@
         const size = 256, c = document.createElement("canvas"); c.width = c.height = size;
         const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2;
         c.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        if (SKAuth.setPhoto(c.toDataURL("image/jpeg", 0.85))) { toast("Profile photo updated."); draw(); }
+        if (SKAuth.setPhoto(c.toDataURL("image/jpeg", 0.85))) { notify("Your profile photo was updated.", "image", "my-profile.html", "account"); toast("Profile photo updated."); draw(); }
         else toast("Couldn't save the photo. Browser storage may be full.");
       };
       img.src = fr.result;
@@ -350,16 +369,19 @@
     goApply: (id) => jump("applications", "#pane-applications select[name=pid]", id),
     goReq: (id) => { jump("requirements"); const d = $("#req-" + id); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } },
     goInquire: (id) => jump("inquiries", "#pane-inquiries select[name=org]", (ORGS.find((o) => o.id === id) || {}).name),
-    join: (id) => { db.joined.push(id); const c = CONSULTS.find((x) => x.id === id); notify(`You joined the consultation “${c.title}”.`, "users-round", "community-participation.html#consultations"); save(); toast("You're in. See you there."); draw(); },
-    leave: (id) => { db.joined = db.joined.filter((x) => x !== id); save(); toast("Consultation spot cancelled."); draw(); },
-    cancelReg: (i) => { const r = db.regs[+i], e = EVENTS.find((x) => x.id === r.eid); if (!confirm(`Cancel your registration for “${e.title}”?`)) return; r.status = "Cancelled"; save(); toast("Registration cancelled."); draw(); },
+    join: (id) => { db.joined.push(id); const c = CONSULTS.find((x) => x.id === id); notify(`You joined the consultation “${c.title}”.`, "users-round", "community-participation.html#consultations", "submission", `joined the consultation “${c.title}”`); save(); toast("You're in. See you there."); draw(); },
+    leave: (id) => { db.joined = db.joined.filter((x) => x !== id); const c = CONSULTS.find((x) => x.id === id); if (c) notify(`You cancelled your spot in “${c.title}”.`, "user-round-x", "community-participation.html#consultations", "submission"); save(); toast("Consultation spot cancelled."); draw(); },
+    cancelReg: (i) => { const r = db.regs[+i], e = EVENTS.find((x) => x.id === r.eid); if (!confirm(`Cancel your registration for “${e.title}”?`)) return; r.status = "Cancelled"; notify(`You cancelled your registration for ${e.title}.`, "calendar-x", "activities-events.html#registrations", "event", `cancelled registration for ${e.title}`); save(); toast("Registration cancelled."); draw(); },
     removePhoto: () => { if (window.SKAuth) SKAuth.setPhoto(""); toast("Profile photo removed."); draw(); },
     cert: (i) => toast(`Preparing certificate for “${db.history[+i].title}” (demo).`),
-    withdrawApp: (i) => { const a = db.apps[+i]; if (!confirm(`Withdraw application ${a.ref}?`)) return; a.withdrawn = true; save(); toast("Application withdrawn."); draw(); },
-    withdraw: (r) => { const s = db.subs.find((x) => x.ref === r); if (!confirm(`Withdraw ${s.ref}? The SK office will no longer act on it.`)) return; s.status = "Withdrawn"; save(); toast("Submission withdrawn."); draw(); },
-    read: (id) => { const n = db.notifs.find((x) => x.id === id); if (!n) return; n.read = true; save(); if (n.href) location.href = n.href; else draw(); },
-    readAll: () => { db.notifs.forEach((n) => (n.read = true)); save(); toast("All notifications marked as read."); draw(); },
-    demoApprove: () => { db.verif.status = "Verified"; notify("Your account was verified by the SK office.", "badge-check", "account-verification.html"); save(); toast("Account verified (demo)."); draw(); },
+    withdrawApp: (i) => { const a = db.apps[+i]; if (!confirm(`Withdraw application ${a.ref}?`)) return; a.withdrawn = true; notify(`You withdrew application ${a.ref} for ${progName(a.pid)}.`, "file-x", "youth-programs.html#tracking", "program", `withdrew application ${a.ref} for ${progName(a.pid)}`); save(); toast("Application withdrawn."); draw(); },
+    withdraw: (r) => { const s = db.subs.find((x) => x.ref === r); if (!confirm(`Withdraw ${s.ref}? The SK office will no longer act on it.`)) return; s.status = "Withdrawn"; if (N && !demo) N.cloudReady(({ F, DB }) => F.updateDoc(F.doc(DB, "Feedback", fid(s)), { status: "Withdrawn" }).catch((e) => console.warn("[resident] could not update", s.ref, e && e.code || e))); notify(`You withdrew ${s.ref}: ${s.subject}.`, "undo-2", "my-submissions.html", "submission", `withdrew ${s.ref} (${s.subject})`); save(); toast("Submission withdrawn."); draw(); },
+    read: (id) => { const n = inbox().find((x) => x.id === id); if (!n) return; N.markRead(me.email, id, true); if (n.href) location.href = n.href; },
+    toggleRead: (id) => { const n = inbox().find((x) => x.id === id); if (n) N.markRead(me.email, id, !n.read); },
+    delNotif: (id) => N.remove(me.email, id),
+    clearNotifs: () => { if (!confirm("Delete all your notifications?")) return; N.clear(me.email, "resident"); toast("Notifications cleared."); },
+    readAll: () => { N.markAll(me.email, "resident"); toast("All notifications marked as read."); },
+    demoApprove: () => { db.verif.status = "Verified"; notify("Your account was verified by the SK office.", "badge-check", "account-verification.html", "account"); save(); toast("Account verified (demo)."); draw(); },
     view(r) {
       const s = db.subs.find((x) => x.ref === r), dlg = $("#sub-dlg");
       dlg.innerHTML = `<div class="dlg"><div><h3>${esc(s.subject)}</h3><span class="muted">${s.ref} · ${s.type} · ${fdate(s.date)}</span></div>${badge(s.status)}${s.meta ? `<span class="muted">${esc(s.meta)}</span>` : ""}<div class="box">${esc(s.body)}</div>${s.reply ? `<div><b>Reply from the SK office</b></div><div class="box reply">${esc(s.reply)}</div>` : `<p class="muted">No reply yet. The SK office usually answers within 5 working days.</p>`}<div class="actions"><button class="btn dark sm" data-do="close">Close</button></div></div>`;
@@ -375,7 +397,7 @@
     if (t.matches("[data-filter]")) { view[t.dataset.filter] = t.value; const tb = $("table tbody"); if (tb) { tb.innerHTML = subsRows(); icons(); } }
     if (t.id === "org-q") { const q = t.value.toLowerCase().trim(); $$("#org-cards .tile").forEach((c) => (c.hidden = q && !c.dataset.text.includes(q))); }
   });
-  document.addEventListener("change", (e) => { const t = e.target; if (t.id === "photo-file" && t.files[0]) { savePhoto(t.files[0]); t.value = ""; return; } if (t.matches(".dropzone input[type=file]") && t.files[0]) t.closest(".dropzone").querySelector("span").textContent = t.files[0].name; });
+  document.addEventListener("change", (e) => { const t = e.target; if (t.matches("[data-nfilter]")) { nview.f = t.value; const l = $("#n-list"); if (l) { l.innerHTML = nrows(); icons(); } return; } if (t.id === "photo-file" && t.files[0]) { savePhoto(t.files[0]); t.value = ""; return; } if (t.matches(".dropzone input[type=file]") && t.files[0]) t.closest(".dropzone").querySelector("span").textContent = t.files[0].name; });
 
   /* ---------- Render + tabs + chrome sync ---------- */
   let curTab = "";
@@ -409,13 +431,72 @@
     const tab = $(".subtabs a.on"), crumb = $(".crumbs nav b");
     if (tab && crumb) crumb.textContent = tab.textContent.trim();
     // unread counts, verification status, header notification list
-    const u = unread();
-    $$("[data-unread]").forEach((n) => { n.textContent = u; n.style.display = u ? "" : "none"; });
+    if (N) N.bindHeader();
     const sv = $("#side-verif"); if (sv) sv.textContent = db.verif.status;
-    const list = $("#res-notif-list");
-    if (list) list.innerHTML = db.notifs.slice(0, 3).map((n) => `<a class="dd-item" href="${n.href}"><span class="ic"><i data-lucide="${n.icon}"></i></span><span><b>${esc(n.text)}</b><small>${fdate(n.date)}</small></span></a>`).join("") || `<div class="dd-item">No notifications yet.</div>`;
     icons();
   }
+
+  /* ---------- Firestore sync: my submissions <-> the admin's "Feedback" collection ----------
+     • New submissions are saved to Feedback/<email>__<ref> (the admin sees them in Feedback Management; the matching alert goes to the Notifications collection).
+     • The admin's status changes and replies come back here live, so My Submissions always shows the latest. */
+  const CAT = { Feedback: "Suggestion", Suggestion: "Suggestion", Complaint: "Concern", Inquiry: "Question", Consultation: "Other", Survey: "Other" };   // the only categories your Firestore rules accept
+  const TO_ADMIN = { Received: "Pending", "In review": "In Action", Resolved: "Answered", Withdrawn: "Withdrawn" };
+  const TO_RES = { Pending: "Received", "In Action": "In review", Answered: "Resolved", Withdrawn: "Withdrawn" };
+  const fid = (s) => (me.email + "__" + s.ref).toLowerCase().replace(/[^a-z0-9_-]/g, "_");
+  const ymd = (t) => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  const sending = new Set();   // refs being uploaded right now (kept in memory only)
+  function pushSubs() {
+    if (!N || demo) return;
+    N.cloudReady(({ F, DB }) => db.subs.filter((s) => !s.synced && !sending.has(s.ref)).forEach((s) => {
+      sending.add(s.ref);
+      const anon = /name withheld/.test(s.meta || ""), cat = CAT[s.type] || "Other";
+      F.setDoc(F.doc(DB, "Feedback", fid(s)), { sender: (anon ? "Anonymous" : me.name).slice(0, 80), email: me.email.toLowerCase(), category: cat, type: s.type, ref: s.ref, subject: String(s.subject).slice(0, 150), message: String(s.body).slice(0, 2000), meta: String(s.meta || "").slice(0, 300), status: TO_ADMIN[s.status] || "Pending", source: "resident", createdAt: F.serverTimestamp() })
+        .then(() => { s.synced = true; sending.delete(s.ref); save(); })
+        .catch((e) => { sending.delete(s.ref); console.warn("[resident] could not send " + s.ref + " to the SK office:", e && e.code || e); });
+    }));
+  }
+  function pullSubs() {
+    if (!N || demo) return;
+    N.cloudReady(({ F, DB, user }) => {
+      F.onSnapshot(F.query(F.collection(DB, "Feedback"), F.where("email", "==", me.email.toLowerCase())), (snap) => {
+        let changed = false;
+        snap.docs.forEach((d) => {
+          const x = d.data(), st = TO_RES[x.status] || "Received";
+          let s = db.subs.find((q) => q.ref === x.ref);
+          if (!s) { s = { ref: x.ref, type: x.type || "Feedback", subject: x.subject || "", body: x.message || "", meta: x.meta || "", date: ymd(x.createdAt && x.createdAt.toDate ? x.createdAt.toDate() : new Date()), status: st, synced: true }; db.subs.push(s); changed = true; }
+          if (!s.synced) { s.synced = true; changed = true; }
+          if (s.status !== st) { s.status = st; changed = true; }
+          if ((x.reply || "") !== (s.reply || "")) { s.reply = x.reply || ""; changed = true; }
+        });
+        if (changed) { db.subs.sort((a, b) => (a.date < b.date ? 1 : -1)); save(); if (page === "my-submissions" || page === "dashboard") draw(); }
+      }, () => {});
+      // when the SK office verifies the account (Users/<uid>.verified), reflect it here
+      F.onSnapshot(F.doc(DB, "Users", user.uid), (s) => {
+        const u = s.exists() ? s.data() : null;
+        if (u && u.verified === true && db.verif.status !== "Verified") {
+          db.verif.status = "Verified"; save(); if (window.SKAuth) SKAuth.update({ verified: true });
+          if (["dashboard", "account-verification", "my-profile", "voting-station"].includes(page)) draw();
+          sync();
+        }
+      }, () => {});
+    });
+  }
+  pushSubs(); pullSubs();
+
+  /* ---------- Reminders (sent once each, de-duplicated by key) ---------- */
+  function reminders() {
+    if (!N) return;
+    db.regs.filter((r) => r.status !== "Cancelled").forEach((r) => {
+      const e = EVENTS.find((x) => x.id === r.eid); if (!e) return;
+      const left = Math.round((new Date(e.date + "T00:00:00") - new Date(day(0) + "T00:00:00")) / 864e5);
+      if (left >= 0 && left <= 3) N.push(me.email, { key: "rem-ev-" + e.id, icon: "alarm-clock", type: "event", href: "activities-events.html#registrations", text: `Reminder: ${e.title} is ${left === 0 ? "today" : left === 1 ? "tomorrow" : "in " + left + " days"} at ${e.time}, ${e.venue}.` });
+    });
+    if (window.SKVotes && db.verif.status === "Verified") SKVotes.list().filter((p) => SKVotes.isOpen(p) && !SKVotes.myVote(p.id, me.email)).forEach((p) => {
+      N.push(me.email, { key: "poll-open-" + p.id, icon: "vote", type: "vote", href: "voting-station.html", text: `Voting is open: “${p.title}”. Cast your vote before ${fdate(p.closes)}.` });
+    });
+  }
+  reminders();
+  if (N) N.onChange(() => { if (page === "notifications" || page === "dashboard") draw(); });
 
   draw();
   window.addEventListener("hashchange", show);
