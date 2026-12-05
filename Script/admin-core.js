@@ -344,7 +344,10 @@ window.showToast = (m) => SKAlert.toast(m);
       { label: "Status", render: (r) => fmt.badge(BUD_TONE[r.status], r.status) }
     ],
     search: (r) => [r.name, r.status, r.notes].join(" "),
-    after({ action, data }) {
+    after({ action, data, before }) {
+      const nm = (data && data.name) || (before && before.name) || "a budget line";
+      notify((N) => N.broadcast("treasurer", { key: "bud-admin-" + action + "-" + sk(nm) + "-" + Date.now().toString(36), icon: "wallet", type: "general", href: "budget-management.html",
+        text: action === "delete" ? `Admin removed the budget line “${nm}”.` : action === "create" ? `Admin added a budget line: ${nm}.` : `Admin updated the budget line “${nm}”.` }));
       if (action === "delete" || !data || !(data.allocated > 0)) return;
       const p = (data.utilized / data.allocated) * 100;
       if (p >= 90) notify((N) => N.push(N.ADMIN, { key: "bud-" + sk(data.name) + "-" + (p >= 100 ? "full" : "90"), icon: "wallet", type: "general", href: "budget-management.html", text: `Budget alert: ${data.name} is ${p.toFixed(0)}% used (${fmt.peso(data.allocated - data.utilized)} left).` }));
@@ -475,13 +478,27 @@ window.showToast = (m) => SKAlert.toast(m);
 
   /* ================= USER MANAGEMENT (the "Users" collection: SK member accounts, roles and status) ================= */
   const USR_TONE = { Active: "ok", Disabled: "bad" };
-  const POSITIONS = ["SK Chairperson", "SK Kagawad", "SK Secretary", "SK Treasurer", "Committee Head", "SK Staff"];
+  /* Only Sangguniang Kabataan members can be added here (residents register themselves on the public site).
+   Seats follow the SK structure: 1 Chairperson, 7 Kagawads, 1 Secretary, 1 Treasurer. */
+  const SK_POSITIONS = ["SK Chairperson", "SK Kagawad", "SK Secretary", "SK Treasurer"];
+  const SK_SEATS = { "SK Chairperson": 1, "SK Kagawad": 7, "SK Secretary": 1, "SK Treasurer": 1 };
+  const isSK = (r) => r.role === "admin" || r.role === "treasurer";
+  const PH_MOBILE = /^(09\d{9}|\+639\d{9})$/;
+  function skMemberCheck(d, rows, row) {
+    if (d.phone && !PH_MOBILE.test(String(d.phone).replace(/[\s-]/g, ""))) return "Enter a valid Philippine mobile number, for example 0917 123 4567.";
+    if (row && d.title === row.title) return "";                        // editing without changing the position
+    if (SK_POSITIONS.indexOf(d.title) < 0) return "Choose one of the SK positions: Chairperson, Kagawad, Secretary or Treasurer.";
+    const taken = rows.filter((r) => isSK(r) && (r.status || "Active") !== "Disabled" && r.title === d.title && (!row || r.id !== row.id)).length;
+    if (taken >= SK_SEATS[d.title]) return `The SK already has ${taken} active ${d.title}${taken > 1 ? "s" : ""} (the limit is ${SK_SEATS[d.title]}). Disable or change an existing account first.`;
+    return "";
+  }
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   if (page === "user-management") init({
     collection: "Users", noun: "SK member", titleField: "name", statusField: "status", statuses: ["Active", "Disabled"], canDelete: false,
     statusOf: (r) => r.status || "Active",
     async create(d) {
-      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title });
+      if (SK_POSITIONS.indexOf(d.title) < 0) throw new Error("Only SK positions can be added here.");   // never create a non-SK account from this page
+      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title, phone: d.phone, role: d.title === "SK Treasurer" ? "treasurer" : "admin" });   // the Treasurer gets the Treasurer portal
       return r.emailed
         ? `Account created for ${d.name}. A link to set their password was emailed to ${d.email}.`
         : `Account created for ${d.name}, but the setup email couldn't be sent. Ask them to use \u201CForgot password\u201D on the login page.`;
@@ -489,14 +506,17 @@ window.showToast = (m) => SKAlert.toast(m);
     fields: [
       { name: "name", label: "Full name", req: 1, full: 1, lockOnEdit: 1, ph: "e.g., Maria Santos" },
       { name: "email", label: "Email", type: "email", req: 1, full: 1, lockOnEdit: 1, ph: "name@email.com", hint: "Used to sign in. New members get an email to set their own password." },
-      { name: "title", label: "Position", full: 1, ph: "Pick or type a position", suggest: () => POSITIONS, hint: "Shown in the header after they sign in." },
-      { name: "role", label: "Role", type: "select", opts: ["Resident", "Admin"], editOnly: 1, format: cap, parse: (v) => v.toLowerCase(), show: cap, hint: "Admins can sign in to this admin area." },
+      { name: "title", label: "Position", type: "select", req: 1, full: 1, default: "SK Kagawad",
+        opts: (row) => (row && row.title && SK_POSITIONS.indexOf(row.title) < 0 ? [row.title].concat(SK_POSITIONS) : SK_POSITIONS),
+        hint: "SK members only. Limits: 1 Chairperson, 7 Kagawads, 1 Secretary, 1 Treasurer. Shown in the header after they sign in." },
+      { name: "phone", label: "Mobile number", type: "tel", full: 1, ph: "0917 123 4567", hint: "Optional. Used by the SK office only." },
+      { name: "role", label: "Role", type: "select", opts: ["Resident", "Admin", "Treasurer"], editOnly: 1, format: cap, parse: (v) => v.toLowerCase(), show: cap, hint: "Admins use the admin area; Treasurers use the Treasurer portal." },
       { name: "status", label: "Account status", type: "select", opts: ["Active", "Disabled"], default: "Active", editOnly: 1, hint: "Disabled accounts can't sign in." },
       { name: "verified", label: "Verified resident", type: "select", opts: ["Yes", "No"], editOnly: 1, format: (v) => (v ? "Yes" : "No"), parse: (v) => v === "Yes", show: (v) => (v ? "Yes" : "No") }
     ],
     columns: [
       { label: "Name", render: (r) => `<strong>${esc(r.name || r.email)}</strong>${r.title ? `<br><small>${esc(r.title)}</small>` : ""}` },
-      { label: "Role", render: (r) => fmt.badge(r.role === "admin" ? "info" : "plain", r.role === "admin" ? "SK Member" : "Resident") },
+      { label: "Role", render: (r) => fmt.badge(r.role === "admin" || r.role === "treasurer" ? "info" : "plain", r.role === "admin" ? "SK Member" : r.role === "treasurer" ? "SK Treasurer" : "Resident") },
       { label: "Email", render: (r) => esc(r.email) },
       { label: "Status", render: (r) => fmt.badge(USR_TONE[r.status || "Active"], r.status || "Active") }
     ],
@@ -506,22 +526,25 @@ window.showToast = (m) => SKAlert.toast(m);
       if (action !== "update" || !before || !before.email) return;
       if (data.verified === true && !before.verified) notify((N) => N.push(before.email, { key: "verified-" + sk(before.email), icon: "badge-check", type: "account", href: "account-verification.html", text: "Your account was verified by the SK office. You can now apply for programs and vote." }));
       if (data.role === "admin" && before.role !== "admin") notify((N) => N.push(before.email, { icon: "shield-check", type: "account", href: "dashboard.html", text: "You were given SK admin access." }));
+      if (data.role === "treasurer" && before.role !== "treasurer") notify((N) => N.push(before.email, { icon: "landmark", type: "account", href: "dashboard.html", text: "You were given SK Treasurer access." }));
     },
     validate(d, rows, row) {
       if (!row) {
         if (!d.name) return "Please enter the member's full name.";
         if (!d.email) return "Please enter an email address.";
-        if (!d.title) return "Please enter the member's position.";
+        if (!d.title) return "Please choose the member's position.";
         if (rows.some((r) => (r.email || "").toLowerCase() === d.email.toLowerCase())) return "An account with that email already exists.";
-        return "";
+        return skMemberCheck(d, rows, null);
       }
+      const skErr = skMemberCheck(d, rows, row);
+      if (skErr) return skErr;
       const me = auth.currentUser && auth.currentUser.uid;
       if (row.id === me && (d.role !== "admin" || d.status === "Disabled")) return "You can't remove your own admin access or disable your own account.";
       return "";
     },
     stats(rows) {
       const role = (r) => r.role || "resident";
-      set("st-total", rows.length); set("st-admins", count(rows, role, "admin")); set("st-residents", count(rows, role, "resident"));
+      set("st-total", rows.length); set("st-admins", rows.filter(isSK).length); set("st-residents", count(rows, role, "resident"));
       set("st-disabled", count(rows, (r) => r.status || "Active", "Disabled"));
     }
   });
@@ -632,14 +655,15 @@ window.showToast = (m) => SKAlert.toast(m);
 /* ===== Admin Notifications page (Admin/notifications.html) ===== */
 (function () {
   "use strict";
-  if (document.body.dataset.page !== "notifications" || document.body.dataset.role !== "admin") return;
+  const ROLE = document.body.dataset.role;
+  if (!/^(notifications|treasury-notifications)$/.test(document.body.dataset.page) || (ROLE !== "admin" && ROLE !== "treasurer")) return;
   const app = document.getElementById("app"); if (!app) return;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const TYPES = [["all", "All"], ["unread", "Unread"], ["submission", "Submissions"], ["event", "Events"], ["program", "Programs"], ["account", "Accounts"], ["general", "General"]];
   const TONE = { submission: "info", event: "ok", program: "warn", account: "plain", general: "plain" };
   let f = "all", N = null;
   const me = () => (window.SKAuth && SKAuth.current() || {}).email || "";
-  const all = () => (N ? N.list(me(), "admin") : []);
+  const all = () => (N ? N.list(me(), ROLE) : []);
   function draw() {
     const list = all(), unread = list.filter((n) => !n.read).length;
     const rows = list.filter((n) => f === "all" || (f === "unread" ? !n.read : (n.type || "general") === f));
@@ -659,8 +683,8 @@ window.showToast = (m) => SKAlert.toast(m);
     if (a === "open") { N.markRead(me(), id, true); return; }               // the link itself navigates
     if (a === "toggle" && n) N.markRead(me(), id, !n.read);
     if (a === "del") N.remove(me(), id);
-    if (a === "readAll") N.markAll(me(), "admin");
-    if (a === "clear" && await SKAlert.confirm("Delete all notifications?", "This only clears your own inbox.", "Yes, clear them")) N.clear(me(), "admin");
+    if (a === "readAll") N.markAll(me(), ROLE);
+    if (a === "clear" && await SKAlert.confirm("Delete all notifications?", "This only clears your own inbox.", "Yes, clear them")) N.clear(me(), ROLE);
   });
   draw();
   notify((n) => { N = n; N.onChange(draw); draw(); });
@@ -670,17 +694,15 @@ window.showToast = (m) => SKAlert.toast(m);
 (async function () {
   /* Role guard: send the user to their own area if this page isn't for their role */
   if (window.SKAuth) {
-    const pageRole = document.body.dataset.role || "admin";
-    if (!SKAuth.guard(pageRole)) return;
+    const pageRole = document.body.dataset.role;
+    if (pageRole && !SKAuth.guard(pageRole)) return;
   }
   const basePath = "../Layout/";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------- 0. Bone structure (skeleton) loading ----------
-     Real data stays hidden (see admin.css, body:not(.is-ready)) and animated bones
-     are drawn over each data block until the page is ready. */
+  /* ---------- 0. Bone structure (skeleton) loading ---------- */
   const BONES = {
     stat: [
       "left:20px;top:22px;width:42%;height:12px",
@@ -770,6 +792,14 @@ window.showToast = (m) => SKAlert.toast(m);
     }
   }));
 
+  // =========================================================================
+  // CRITICAL FIX: Filter the sidebar/header NOW that they are in the DOM.
+  // session.js removes elements whose data-role doesn't match the logged-in user.
+  // =========================================================================
+  if (window.SKAuth && window.SKAuth.tidyNow) {
+    window.SKAuth.tidyNow(); 
+  }
+
   const icons = () => window.lucide && window.lucide.createIcons();
 
   /* Seal image: tries the usual folders; set window.SK_SEAL before this script to force a path */
@@ -785,8 +815,6 @@ window.showToast = (m) => SKAlert.toast(m);
 
   const yearEl = $("#year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
-
-  /* ---------- 2. Toast: window.showToast is defined at the top of this file (SweetAlert2) ---------- */
 
   /* ---------- 3. Sidebar active link + mobile drawer ---------- */
   const currentPage = document.body.dataset.page;

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Management | SK Project Monitor</title>
+<link rel="stylesheet" href="../Styles/admin.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  /* Secretary-only additions. Everything else comes from admin.css. */
+  .flow { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; counter-reset:s; }
+  .flow li { counter-increment:s; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:#F8FBF0; font-size:.8rem; color:var(--muted); }
+  .flow li b { display:block; color:var(--primary-dark); font-size:.9rem; }
+  .flow li b::before { content:counter(s) ". "; color:var(--primary-light); }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .chip { padding:6px 13px; border:1px solid var(--border); border-radius:999px; background:#fff; font:600 .8rem var(--font); color:var(--muted); cursor:pointer; }
+  .chip[aria-pressed="true"] { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .notice { display:flex; gap:12px; padding:14px 16px; border-radius:14px; background:#FFF6DD; border:1px solid #f0dca0; color:#6b4a00; font-size:.86rem; margin-bottom:20px; }
+  .notice svg { color:#a8650f; margin-top:2px; }
+  .notice.danger { background:var(--danger-bg); border-color:#f3c3be; color:#7a1a14; }
+  .notice.danger svg { color:var(--danger); }
+  .agenda { list-style:none; display:grid; gap:8px; margin-bottom:12px; }
+  .agenda li { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; }
+  .agenda li svg { width:16px; height:16px; color:var(--primary-light); }
+  .agenda li button { margin-left:auto; }
+  .badge.plain { background:#EEF1E8; color:#4a5740; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+</style>
+</head>
+<body data-page="secretary-documents" data-role="secretary">
+
+<div id="header-placeholder"></div>
+<div id="sidebar-placeholder"></div>
+
+<div class="admin-shell">
+<main>
+<div class="wrap">
+
+  <section class="page-banner">
+    <div>
+      <span class="tag"><i data-lucide="folder-open"></i> Secretary</span>
+      <h1>Document Management</h1>
+      <p>Upload, categorize, search, preview, download and archive official documents.</p>
+    </div>
+  </section>
+
+    <div class="two">
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="upload"></i> Upload a document</h2></div>
+        <form class="admin-form" data-msg="Document uploaded.">
+          <div class="form-grid">
+            <div class="fg full"><label for="d-title">Title</label><input id="d-title" required></div>
+            <div class="fg"><label for="d-cat">Category</label><select id="d-cat"><option>Administrative</option><option>Financial</option><option>Planning</option><option>Meetings</option><option>Resolutions</option><option>Accomplishments</option><option>Other</option></select></div>
+            <div class="fg"><label for="d-date">Document date</label><input id="d-date" type="date"></div>
+            <div class="fg"><label for="d-owner">Owner</label><input id="d-owner" placeholder="Secretary"></div>
+            <div class="fg"><label for="d-acc">Access</label><select id="d-acc"><option>Internal</option><option>Confidential</option><option>Public when approved</option></select></div>
+          </div>
+          <label class="dropzone"><input type="file"><i data-lucide="file-up"></i><br><span>Choose a file to upload</span></label>
+          <button class="btn dark" type="submit" style="margin-top:14px"><i data-lucide="save"></i> Save document</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="tags"></i> Categories</h2></div>
+        <ul class="feed">
+          <li><span class="ic"><i data-lucide="briefcase"></i></span><div><b>Administrative</b><small>Appointment letters, memoranda, correspondence</small></div></li>
+          <li><span class="ic"><i data-lucide="banknote"></i></span><div><b>Financial</b><small>Statements, budget reports, supporting documents</small></div></li>
+          <li><span class="ic"><i data-lucide="map"></i></span><div><b>Planning</b><small>CBYDP, ABYIP and related plans</small></div></li>
+          <li><span class="ic"><i data-lucide="award"></i></span><div><b>Accomplishments</b><small>Annual and activity reports</small></div></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2><i data-lucide="folder-open"></i> Document library</h2></div>
+      <div class="chips" id="doc-chips" role="group" aria-label="Filter by category">
+        <button class="chip" type="button" aria-pressed="true" data-cat="">All</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Administrative">Administrative</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Financial">Financial</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Planning">Planning</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Meetings">Meetings</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Resolutions">Resolutions</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Accomplishments">Accomplishments</button>
+        <button class="chip" type="button" aria-pressed="false" data-cat="Other">Other</button>
+      </div>
+      <div class="table-wrap">
+        <table id="doc-table">
+          <thead><tr><th>Title</th><th>Category</th><th>Date</th><th>Owner</th><th>Access</th><th>Publication</th><th class="act">Actions</th></tr></thead>
+          <tbody>
+            <tr data-cat="Planning"><td><strong>2027 ABYIP</strong></td><td>Planning</td><td>Nov 28, 2026</td><td>Secretary</td><td><span class="badge info">Internal</span></td><td><span class="badge ok" data-state>Published</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr data-cat="Financial"><td><strong>Q3 Financial Statement</strong></td><td>Financial</td><td>Dec 2, 2026</td><td>Treasurer</td><td><span class="badge info">Internal</span></td><td><span class="badge warn" data-state>Not published</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr data-cat="Administrative"><td><strong>Appointment letter: Committee heads</strong></td><td>Administrative</td><td>Jul 8, 2026</td><td>Secretary</td><td><span class="badge bad">Confidential</span></td><td><span class="badge plain" data-state>Not for release</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr data-cat="Meetings"><td><strong>Minutes, Nov 28 meeting</strong></td><td>Meetings</td><td>Nov 29, 2026</td><td>Secretary</td><td><span class="badge info">Internal</span></td><td><span class="badge warn" data-state>Not published</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+</div>
+</main>
+<div id="footer-placeholder"></div>
+</div>
+
+<script>
+  /* Document category chips */
+  (function () {
+    const chips = [...document.querySelectorAll("#doc-chips .chip")];
+    chips.forEach((c) => c.addEventListener("click", () => {
+      chips.forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+      document.querySelectorAll("#doc-table tbody tr").forEach((tr) => { tr.hidden = !!c.dataset.cat && tr.dataset.cat !== c.dataset.cat; });
+    }));
+  })();
+</script>
+<script>
+  /* Row actions. Archive and unpublish keep the record and add it to the audit trail (wire to Firestore later). */
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-row-act]"); if (!b) return;
+    const tr = b.closest("tr"), name = tr.cells[0].textContent.trim(), act = b.dataset.rowAct;
+    const state = tr.querySelector("[data-state]");
+    if (act === "archive" || act === "unpublish") {
+      const archive = act === "archive";
+      const ok = await SKAlert.confirm(
+        (archive ? "Archive" : "Unpublish") + " \u201C" + name + "\u201D?",
+        archive ? "It stays on record and can be found in the archive." : "It will be removed from the public portal. An audit record is kept.",
+        archive ? "Yes, archive it" : "Yes, unpublish it");
+      if (!ok) return;
+      if (state) { state.className = "badge plain"; state.textContent = archive ? "Archived" : "Unpublished"; }
+      SKAlert.success(archive ? "Archived" : "Unpublished", "\u201C" + name + "\u201D was " + (archive ? "archived." : "unpublished."));
+      return;
+    }
+    window.showToast({ view: "Opening", edit: "Editing", download: "Preparing download for" }[act] + " \u201C" + name + "\u201D (demo).");
+  });
+</script>
+<script src="../Script/session.js"></script>
+<script src="../Script/notifications.js"></script>
+<script type="module" src="../Script/admin-core.js"></script>
+</body>
+</html>

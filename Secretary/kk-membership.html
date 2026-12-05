@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KK Membership | SK Project Monitor</title>
+<link rel="stylesheet" href="../Styles/admin.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  /* Secretary-only additions. Everything else comes from admin.css. */
+  .flow { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; counter-reset:s; }
+  .flow li { counter-increment:s; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:#F8FBF0; font-size:.8rem; color:var(--muted); }
+  .flow li b { display:block; color:var(--primary-dark); font-size:.9rem; }
+  .flow li b::before { content:counter(s) ". "; color:var(--primary-light); }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .chip { padding:6px 13px; border:1px solid var(--border); border-radius:999px; background:#fff; font:600 .8rem var(--font); color:var(--muted); cursor:pointer; }
+  .chip[aria-pressed="true"] { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .notice { display:flex; gap:12px; padding:14px 16px; border-radius:14px; background:#FFF6DD; border:1px solid #f0dca0; color:#6b4a00; font-size:.86rem; margin-bottom:20px; }
+  .notice svg { color:#a8650f; margin-top:2px; }
+  .notice.danger { background:var(--danger-bg); border-color:#f3c3be; color:#7a1a14; }
+  .notice.danger svg { color:var(--danger); }
+  .agenda { list-style:none; display:grid; gap:8px; margin-bottom:12px; }
+  .agenda li { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; }
+  .agenda li svg { width:16px; height:16px; color:var(--primary-light); }
+  .agenda li button { margin-left:auto; }
+  .badge.plain { background:#EEF1E8; color:#4a5740; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .consent { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; margin-bottom:16px; border:1px solid var(--border); border-radius:12px; background:#F8FBF0; font-size:.86rem; cursor:pointer; }
+  .consent input { width:auto; margin-top:3px; accent-color:var(--primary); }
+</style>
+</head>
+<body data-page="secretary-members" data-role="secretary">
+
+<div id="header-placeholder"></div>
+<div id="sidebar-placeholder"></div>
+
+<div class="admin-shell">
+<main>
+<div class="wrap">
+
+  <section class="page-banner">
+    <div>
+      <span class="tag"><i data-lucide="users"></i> Secretary</span>
+      <h1>KK Membership Management</h1>
+      <p>The KK member registry, with privacy and access controls.</p>
+    </div>
+  </section>
+
+    <div class="notice"><i data-lucide="shield-check"></i><div><b>Personal information.</b> Collect only what the system lawfully needs. Access is restricted, every change is logged, and records follow the retention rules.</div></div>
+
+    <div class="two">
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="user-plus"></i> Register or update a member</h2></div>
+        <form class="admin-form" data-msg="Member saved. The change was added to the activity history.">
+          <div class="form-grid">
+            <div class="fg full"><label for="k-name">Full name</label><input id="k-name" required></div>
+            <div class="fg"><label for="k-dob">Date of birth</label><input id="k-dob" type="date" required></div>
+            <div class="fg"><label for="k-status">Membership status</label><select id="k-status"><option>Active</option><option>Inactive</option><option>Transferred</option></select></div>
+            <div class="fg full"><label for="k-addr">Address</label><input id="k-addr" placeholder="Purok, Barangay"></div>
+            <div class="fg"><label for="k-contact">Contact (optional)</label><input id="k-contact" placeholder="Permitted contact only"><small>Leave blank if the member did not consent.</small></div>
+            <div class="fg"><label for="k-reg">Registration date</label><input id="k-reg" type="date"></div>
+            <div class="fg"><label for="k-keep">Retain record until</label><input id="k-keep" type="date"><small>Per the retention rule; the record is reviewed on this date.</small></div>
+          </div>
+          <label class="consent"><input type="checkbox" required><span>The member has consented to this information being recorded and used only for SK purposes. Contact details are kept only if permitted.</span></label>
+          <button class="btn dark" type="submit"><i data-lucide="save"></i> Save member</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="history"></i> Activity history</h2></div>
+        <ul class="feed">
+          <li><span class="ic"><i data-lucide="user-pen"></i></span><div><b>Address updated for M. Santos</b><small>Dec 3 · Secretary</small></div></li>
+          <li><span class="ic"><i data-lucide="user-plus"></i></span><div><b>New member registered</b><small>Dec 1 · Secretary</small></div></li>
+          <li><span class="ic"><i data-lucide="file-down"></i></span><div><b>Masterlist generated</b><small>Nov 28 · Chairperson</small></div></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2><i data-lucide="users"></i> Member registry</h2>
+        <button class="btn ghost sm" type="button" data-toast="Masterlist generated (demo)."><i data-lucide="file-spreadsheet"></i> Generate masterlist</button></div>
+      <div class="table-wrap">
+        <table data-actions="view,edit">
+          <thead><tr><th>Name</th><th>Birth date</th><th>Address</th><th>Registered</th><th>Consent</th><th>Retain until</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Maria Santos</strong></td><td>Apr 18, 2003</td><td>Purok 3</td><td>Jan 12, 2026</td><td><span class="badge ok">On file</span></td><td>Jan 2031</td><td><span class="badge ok">Active</span></td></tr>
+            <tr><td><strong>Juan Dela Cruz</strong></td><td>Aug 2, 2001</td><td>Purok 1</td><td>Feb 3, 2026</td><td><span class="badge ok">On file</span></td><td>Feb 2031</td><td><span class="badge ok">Active</span></td></tr>
+            <tr><td><strong>Ana Reyes</strong></td><td>Nov 9, 2000</td><td>Purok 5</td><td>Mar 21, 2025</td><td><span class="badge ok">On file</span></td><td>Mar 2030</td><td><span class="badge warn">Inactive</span></td></tr>
+            <tr><td><strong>Paolo Lim</strong></td><td>Jun 30, 2004</td><td>Purok 2</td><td>May 6, 2026</td><td><span class="badge warn">Missing</span></td><td>May 2031</td><td><span class="badge info">Transferred</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+</div>
+</main>
+<div id="footer-placeholder"></div>
+</div>
+
+<script src="../Script/session.js"></script>
+<script src="../Script/notifications.js"></script>
+<script type="module" src="../Script/admin-core.js"></script>
+</body>
+</html>

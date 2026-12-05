@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Publication | SK Project Monitor</title>
+<link rel="stylesheet" href="../Styles/admin.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  /* Secretary-only additions. Everything else comes from admin.css. */
+  .flow { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; counter-reset:s; }
+  .flow li { counter-increment:s; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:#F8FBF0; font-size:.8rem; color:var(--muted); }
+  .flow li b { display:block; color:var(--primary-dark); font-size:.9rem; }
+  .flow li b::before { content:counter(s) ". "; color:var(--primary-light); }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .chip { padding:6px 13px; border:1px solid var(--border); border-radius:999px; background:#fff; font:600 .8rem var(--font); color:var(--muted); cursor:pointer; }
+  .chip[aria-pressed="true"] { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .notice { display:flex; gap:12px; padding:14px 16px; border-radius:14px; background:#FFF6DD; border:1px solid #f0dca0; color:#6b4a00; font-size:.86rem; margin-bottom:20px; }
+  .notice svg { color:#a8650f; margin-top:2px; }
+  .notice.danger { background:var(--danger-bg); border-color:#f3c3be; color:#7a1a14; }
+  .notice.danger svg { color:var(--danger); }
+  .agenda { list-style:none; display:grid; gap:8px; margin-bottom:12px; }
+  .agenda li { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; }
+  .agenda li svg { width:16px; height:16px; color:var(--primary-light); }
+  .agenda li button { margin-left:auto; }
+  .badge.plain { background:#EEF1E8; color:#4a5740; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+</style>
+</head>
+<body data-page="secretary-publication" data-role="secretary">
+
+<div id="header-placeholder"></div>
+<div id="sidebar-placeholder"></div>
+
+<div class="admin-shell">
+<main>
+<div class="wrap">
+
+  <section class="page-banner">
+    <div>
+      <span class="tag"><i data-lucide="globe"></i> Secretary</span>
+      <h1>Public Transparency and Publication</h1>
+      <p>Prepare and release approved content to the Residents' Public Portal.</p>
+    </div>
+  </section>
+
+    <div class="notice danger"><i data-lucide="shield-alert"></i><div><b>Public portal rules.</b> Only approved, publication-ready documents appear in the Residents' Public Portal. Confidential records and personal information are never exposed through public links.</div></div>
+
+    <div class="two">
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="send"></i> Prepare a publication</h2></div>
+        <form class="admin-form" data-msg="Publication scheduled.">
+          <div class="form-grid">
+            <div class="fg full"><label for="p-doc">Item to publish</label><select id="p-doc"><option>SK-RES-2026-023: Approving the 2027 ABYIP</option><option>2027 ABYIP</option><option>CBYDP 2026–2028</option><option>Meeting announcement: KK General Assembly</option></select></div>
+            <div class="fg"><label for="p-cat">Category</label><select id="p-cat"><option>Resolutions</option><option>Planning</option><option>Accomplishments</option><option>Announcements</option></select></div>
+            <div class="fg"><label for="p-vis">Visibility</label><select id="p-vis"><option>Public</option><option>Residents only</option></select></div>
+            <div class="fg"><label for="p-date">Publication date</label><input id="p-date" type="date"></div>
+          </div>
+          <button class="btn dark" type="submit"><i data-lucide="globe"></i> Publish</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="scroll-text"></i> Audit record</h2></div>
+        <ul class="feed">
+          <li><span class="ic"><i data-lucide="globe"></i></span><div><b>SK-RES-2026-020 published</b><small>Oct 16 · Secretary</small></div></li>
+          <li><span class="ic"><i data-lucide="eye-off"></i></span><div><b>2024 Accomplishment Report unpublished</b><small>Sep 30 · Secretary</small></div></li>
+          <li><span class="ic"><i data-lucide="archive"></i></span><div><b>Outdated announcement archived</b><small>Sep 12 · Secretary</small></div></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2><i data-lucide="newspaper"></i> Published content</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Title</th><th>Category</th><th>Published</th><th>Visibility</th><th>State</th><th class="act">Actions</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Scholarship assistance guidelines</strong></td><td>Resolutions</td><td>Oct 16, 2026</td><td>Public</td><td><span class="badge ok" data-state>Live</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>2027 ABYIP</strong></td><td>Planning</td><td>Dec 1, 2026</td><td>Public</td><td><span class="badge ok" data-state>Live</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>KK General Assembly notice</strong></td><td>Announcements</td><td>Dec 4, 2026</td><td>Residents only</td><td><span class="badge info" data-state>Scheduled</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>2024 Accomplishment Report</strong></td><td>Accomplishments</td><td>Feb 2, 2025</td><td>Public</td><td><span class="badge plain" data-state>Unpublished</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+</div>
+</main>
+<div id="footer-placeholder"></div>
+</div>
+
+<script>
+  /* Row actions. Archive and unpublish keep the record and add it to the audit trail (wire to Firestore later). */
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-row-act]"); if (!b) return;
+    const tr = b.closest("tr"), name = tr.cells[0].textContent.trim(), act = b.dataset.rowAct;
+    const state = tr.querySelector("[data-state]");
+    if (act === "archive" || act === "unpublish") {
+      const archive = act === "archive";
+      const ok = await SKAlert.confirm(
+        (archive ? "Archive" : "Unpublish") + " \u201C" + name + "\u201D?",
+        archive ? "It stays on record and can be found in the archive." : "It will be removed from the public portal. An audit record is kept.",
+        archive ? "Yes, archive it" : "Yes, unpublish it");
+      if (!ok) return;
+      if (state) { state.className = "badge plain"; state.textContent = archive ? "Archived" : "Unpublished"; }
+      SKAlert.success(archive ? "Archived" : "Unpublished", "\u201C" + name + "\u201D was " + (archive ? "archived." : "unpublished."));
+      return;
+    }
+    window.showToast({ view: "Opening", edit: "Editing", download: "Preparing download for" }[act] + " \u201C" + name + "\u201D (demo).");
+  });
+</script>
+<script src="../Script/session.js"></script>
+<script src="../Script/notifications.js"></script>
+<script type="module" src="../Script/admin-core.js"></script>
+</body>
+</html>

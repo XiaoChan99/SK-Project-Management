@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SK Resolutions | SK Project Monitor</title>
+<link rel="stylesheet" href="../Styles/admin.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  /* Secretary-only additions. Everything else comes from admin.css. */
+  .flow { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; counter-reset:s; }
+  .flow li { counter-increment:s; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:#F8FBF0; font-size:.8rem; color:var(--muted); }
+  .flow li b { display:block; color:var(--primary-dark); font-size:.9rem; }
+  .flow li b::before { content:counter(s) ". "; color:var(--primary-light); }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .chip { padding:6px 13px; border:1px solid var(--border); border-radius:999px; background:#fff; font:600 .8rem var(--font); color:var(--muted); cursor:pointer; }
+  .chip[aria-pressed="true"] { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .notice { display:flex; gap:12px; padding:14px 16px; border-radius:14px; background:#FFF6DD; border:1px solid #f0dca0; color:#6b4a00; font-size:.86rem; margin-bottom:20px; }
+  .notice svg { color:#a8650f; margin-top:2px; }
+  .notice.danger { background:var(--danger-bg); border-color:#f3c3be; color:#7a1a14; }
+  .notice.danger svg { color:var(--danger); }
+  .agenda { list-style:none; display:grid; gap:8px; margin-bottom:12px; }
+  .agenda li { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; }
+  .agenda li svg { width:16px; height:16px; color:var(--primary-light); }
+  .agenda li button { margin-left:auto; }
+  .badge.plain { background:#EEF1E8; color:#4a5740; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+</style>
+</head>
+<body data-page="secretary-resolutions" data-role="secretary">
+
+<div id="header-placeholder"></div>
+<div id="sidebar-placeholder"></div>
+
+<div class="admin-shell">
+<main>
+<div class="wrap">
+
+  <section class="page-banner">
+    <div>
+      <span class="tag"><i data-lucide="gavel"></i> Secretary</span>
+      <h1>SK Resolutions Management</h1>
+      <p>Draft, review, approve, upload and publish resolutions, then archive them.</p>
+    </div>
+  </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2><i data-lucide="route"></i> Resolution status flow</h2></div>
+      <ol class="flow">
+        <li><b>Draft</b>Being prepared by the Secretary</li>
+        <li><b>Under Review</b>Submitted for council review</li>
+        <li><b>Approved</b>Approval recorded</li>
+        <li><b>Published</b>Released to the public portal</li>
+        <li><b>Archived</b>Kept for reference</li>
+      </ol>
+    </section>
+
+    <div class="two">
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="file-plus-2"></i> Create or edit resolution</h2></div>
+        <form class="admin-form" data-msg="Resolution saved as Draft.">
+          <div class="form-grid">
+            <div class="fg"><label for="r-no">Resolution number</label><input id="r-no" value="SK-RES-2026-025"></div>
+            <div class="fg"><label for="r-date">Date</label><input id="r-date" type="date"></div>
+            <div class="fg full"><label for="r-title">Title</label><input id="r-title" required placeholder="A resolution approving…"></div>
+            <div class="fg full"><label for="r-desc">Description</label><textarea id="r-desc"></textarea></div>
+            <div class="fg"><label for="r-by">Approved by</label><input id="r-by" placeholder="Name or body, e.g. SK Council"><small>Fill in once approval is recorded.</small></div>
+            <div class="fg"><label for="r-adate">Approval date</label><input id="r-adate" type="date"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn dark" type="submit"><i data-lucide="save"></i> Save draft</button>
+            <button class="btn ghost" type="button" data-toast="Submitted for review."><i data-lucide="send"></i> Submit for review</button>
+          </div>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2><i data-lucide="file-check-2"></i> Signed copy and release</h2></div>
+        <label class="dropzone"><input type="file" accept=".pdf"><i data-lucide="upload"></i><br><span>Upload signed or approved resolution (PDF)</span></label>
+        <div class="switch-list" style="margin-top:12px">
+          <div class="switch-row"><div><b>Publish to public portal</b><small>Available only to authorized officers once approved</small></div><label class="switch"><input type="checkbox" aria-label="Publish to public portal"><span></span></label></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2><i data-lucide="gavel"></i> All resolutions</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Reference</th><th>Title</th><th>Date</th><th>Approval</th><th>Status</th><th class="act">Actions</th></tr></thead>
+          <tbody>
+            <tr><td><strong>SK-RES-2026-024</strong></td><td>Youth Sports Fund allocation</td><td>Dec 2, 2026</td><td>Pending</td><td><span class="badge info" data-state>Under Review</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>SK-RES-2026-023</strong></td><td>Approving the 2027 ABYIP</td><td>Nov 28, 2026</td><td>SK Council · Nov 28, 2026</td><td><span class="badge ok" data-state>Approved</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>SK-RES-2026-020</strong></td><td>Scholarship assistance guidelines</td><td>Oct 15, 2026</td><td>SK Council · Oct 15, 2026</td><td><span class="badge ok" data-state>Published</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>SK-RES-2026-019</strong></td><td>Barangay clean-up drive</td><td>Oct 3, 2026</td><td>Not yet approved</td><td><span class="badge warn" data-state>Draft</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+            <tr><td><strong>SK-RES-2025-011</strong></td><td>Youth leadership training</td><td>Mar 9, 2025</td><td>SK Council · Mar 9, 2025</td><td><span class="badge plain" data-state>Archived</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="download" title="Download" aria-label="Download"><i data-lucide="download"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+</div>
+</main>
+<div id="footer-placeholder"></div>
+</div>
+
+<script>
+  /* Row actions. Archive and unpublish keep the record and add it to the audit trail (wire to Firestore later). */
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-row-act]"); if (!b) return;
+    const tr = b.closest("tr"), name = tr.cells[0].textContent.trim(), act = b.dataset.rowAct;
+    const state = tr.querySelector("[data-state]");
+    if (act === "archive" || act === "unpublish") {
+      const archive = act === "archive";
+      const ok = await SKAlert.confirm(
+        (archive ? "Archive" : "Unpublish") + " \u201C" + name + "\u201D?",
+        archive ? "It stays on record and can be found in the archive." : "It will be removed from the public portal. An audit record is kept.",
+        archive ? "Yes, archive it" : "Yes, unpublish it");
+      if (!ok) return;
+      if (state) { state.className = "badge plain"; state.textContent = archive ? "Archived" : "Unpublished"; }
+      SKAlert.success(archive ? "Archived" : "Unpublished", "\u201C" + name + "\u201D was " + (archive ? "archived." : "unpublished."));
+      return;
+    }
+    window.showToast({ view: "Opening", edit: "Editing", download: "Preparing download for" }[act] + " \u201C" + name + "\u201D (demo).");
+  });
+</script>
+<script src="../Script/session.js"></script>
+<script src="../Script/notifications.js"></script>
+<script type="module" src="../Script/admin-core.js"></script>
+</body>
+</html>

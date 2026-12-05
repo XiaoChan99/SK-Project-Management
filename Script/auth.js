@@ -8,14 +8,25 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-// Firestore collection that holds every account. Each document's "role" field ("admin" or "resident") decides access.
+// Firestore collection that holds every account. Each document's "role" field decides access.
 const USERS = "Users";
+
+// Every role the app understands. Anything else is coerced to "resident".
+const VALID_ROLES = ["admin", "treasurer", "secretary", "resident"];
+const normalizeRole = (r) => {
+    const v = String(r || "").trim().toLowerCase();
+    return VALID_ROLES.includes(v) ? v : "resident";
+};
+const roleLabel = (role) =>
+    ({ admin: "SK Admin", treasurer: "SK Treasurer", secretary: "SK Secretary", resident: "Resident" }[role] || "Resident");
 
 const AUTH_CONFIG = {
     loginUrl: "login.html",
     homeByRole: {
-        admin: "../Admin/dashboard.html",
-        resident: "../Residents/dashboard.html"       // change to your resident landing page
+        admin:     "../Admin/dashboard.html",
+        treasurer: "../Treasurer/dashboard.html",
+        secretary: "../Secretary/dashboard.html",
+        resident:  "../Residents/dashboard.html"
     },
     homeAfterRegister: "../Residents/account-verification.html"
 };
@@ -57,12 +68,19 @@ async function getProfile(uid) {
 // Local session record read by Script/session.js (guards, header name/initials, voting).
 const initialsOf = (n) => String(n).split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 function writeSession(user, p) {
-    const role = String(p.role || "resident").trim().toLowerCase();
+    const role = normalizeRole(p.role);
     const name = p.name || user.displayName || user.email.split("@")[0];
     const s = {
-        role, name, initials: initialsOf(name), email: user.email.toLowerCase(),
-        title: role === "admin" ? (p.title || "SK Official") : "Resident",
-        verified: !!p.verified, phone: p.phone || "", birthdate: p.birthdate || "", sex: p.sex || "", purok: p.purok || ""
+        role,
+        name,
+        initials: initialsOf(name),
+        email: user.email.toLowerCase(),
+        title: p.title || roleLabel(role),
+        verified: !!p.verified,
+        phone: p.phone || "",
+        birthdate: p.birthdate || "",
+        sex: p.sex || "",
+        purok: p.purok || ""
     };
     localStorage.setItem("sk_session", JSON.stringify(s));
     return s;
@@ -81,7 +99,7 @@ async function sendRequest(action, data) {
             if (!profile) { await signOut(auth); throw { code: "profile-missing", uid: cred.user.uid }; }
             if (profile.status === "Disabled") { await signOut(auth); throw { code: "account-disabled" }; }
             const s = writeSession(cred.user, profile);
-            console.log("[auth] signed in", cred.user.uid, "role:", s.role);
+            console.log("[auth] signed in", cred.user.uid, "role raw:", profile.role, "→ normalized:", s.role);
             return { ok: true, role: s.role, name: s.name };
         }
         case "register": {
@@ -221,7 +239,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 const res = await sendRequest(type, raw);
 
                 if (type === "login") {
-                    const dest = AUTH_CONFIG.homeByRole[res.role] || AUTH_CONFIG.homeByRole.resident;
+                    const role = normalizeRole(res.role);
+                    const dest = AUTH_CONFIG.homeByRole[role] || AUTH_CONFIG.homeByRole.resident;
+                    if (!AUTH_CONFIG.homeByRole[role]) {
+                        console.warn(`[auth] Unknown role "${res.role}" — falling back to resident dashboard.`);
+                    }
                     await swalRedirect("Welcome back!", res.name ? `Signed in as ${res.name}.` : "Signed in successfully.", dest);
                     return;
                 }

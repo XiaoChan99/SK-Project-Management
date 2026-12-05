@@ -189,7 +189,7 @@
       const me = cu || sessionUser(); if (!me) return;
       const list = SKNotify.list(me.email, me.role), u = list.filter((n) => !n.read).length;
       document.querySelectorAll("[data-unread]").forEach((n) => { n.textContent = u > 99 ? "99+" : u; n.style.display = u ? "" : "none"; });
-      const host = document.getElementById(me.role === "admin" ? "adm-notif-list" : "res-notif-list");
+      const host = document.getElementById({ admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list" }[me.role] || "res-notif-list");
       if (host) {
         host.innerHTML = list.slice(0, 4).map((n) => `<a class="dd-item" href="${esc(n.href || "#")}"${n.read ? "" : ' style="font-weight:600"'}><span class="ic"><i data-lucide="${esc(n.icon)}"></i></span><span><b>${esc(n.text)}</b><small>${esc(SKNotify.ago(n.at))}</small></span></a>`).join("") || `<div class="dd-item">No notifications yet.</div>`;
         if (window.lucide) window.lucide.createIcons();

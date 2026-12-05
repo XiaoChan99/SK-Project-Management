@@ -1,10 +1,17 @@
-<!-- Role-aware sidebar. admin-core.js keeps only the elements whose data-role matches the signed-in role. -->
+<!-- Role-aware sidebar. session.js keeps only the elements whose data-role matches the signed-in role.
+     admin-core.js calls SKAuth.tidyNow() after injecting this file so the filter runs on the freshly-fetched nodes. -->
 <div id="overlay"></div>
 <aside id="drawer" aria-label="Main navigation">
   <div class="drawer-head">
     <a href="dashboard.html" class="brand" aria-label="SK Project Monitor home">
       <span class="logos"><img class="logo-img seal" src="../Images/bg.jpeg" alt="Barangay seal"></span>
-      <span><b>SK Project Monitor</b><small data-role="admin">Admin Portal</small><small data-role="resident">Resident Portal</small></span>
+      <span>
+        <b>SK Project Monitor</b>
+        <small data-role="admin">Admin Portal</small>
+        <small data-role="treasurer">Treasurer Portal</small>
+        <small data-role="secretary">Secretary Portal</small>
+        <small data-role="resident">Resident Portal</small>
+      </span>
     </a>
     <button id="close-btn" type="button" aria-label="Close menu"><i data-lucide="x"></i></button>
   </div>
@@ -47,6 +54,66 @@
         <li><a href="notifications.html" data-page="notifications"><i data-lucide="bell"></i> Notifications <span class="nav-count" data-unread>0</span></a></li>
         <li><a href="user-management.html" data-page="user-management"><i data-lucide="users"></i> User Management</a></li>
         <li><a href="system-settings.html" data-page="system-settings"><i data-lucide="settings"></i> System Settings</a></li>
+      </ul>
+    </div>
+    
+    <!-- ================= TREASURER ================= -->
+    <div class="nav-group" data-role="treasurer">
+      <div class="nav-label">Financial Overview</div>
+      <ul>
+        <li><a href="dashboard.html" data-page="treasury-dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a></li>
+        <li><a href="budget-management.html" data-page="treasury-budget"><i data-lucide="pie-chart"></i> Budget Management</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="treasurer">
+      <div class="nav-label">Transactions &amp; Cash</div>
+      <ul>
+        <li><a href="income-management.html" data-page="treasury-income"><i data-lucide="arrow-down-circle"></i> Income &amp; Funds</a></li>
+        <li><a href="expense-disbursement.html" data-page="treasury-expense"><i data-lucide="receipt"></i> Expense &amp; Disbursement</a></li>
+        <li><a href="bank-cash.html" data-page="treasury-bank"><i data-lucide="building-2"></i> Bank &amp; Cash Recon</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="treasurer">
+      <div class="nav-label">Compliance &amp; Audit</div>
+      <ul>
+        <li><a href="financial-reports.html" data-page="treasury-reports"><i data-lucide="bar-chart-3"></i> Financial Reports</a></li>
+        <li><a href="financial-documents.html" data-page="treasury-documents"><i data-lucide="folder-check"></i> Financial Documents</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="treasurer">
+      <div class="nav-label">Updates</div>
+      <ul>
+        <li><a href="notifications.html" data-page="treasury-notifications"><i data-lucide="bell"></i> Notifications <span class="nav-count" data-unread>0</span></a></li>
+      </ul>
+    </div>
+    
+    <!-- ================= SECRETARY ================= -->
+    <div class="nav-group" data-role="secretary">
+      <div class="nav-label">Overview</div>
+      <ul>
+        <li><a href="dashboard.html" data-page="secretary-dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="secretary">
+      <div class="nav-label">Meetings &amp; Records</div>
+      <ul>
+        <li><a href="meeting-management.html" data-page="secretary-meetings"><i data-lucide="calendar-days"></i> Meeting Management</a></li>
+        <li><a href="sk-resolutions.html" data-page="secretary-resolutions"><i data-lucide="gavel"></i> SK Resolutions</a></li>
+        <li><a href="document-management.html" data-page="secretary-documents"><i data-lucide="folder-open"></i> Document Management</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="secretary">
+      <div class="nav-label">Community Registry</div>
+      <ul>
+        <li><a href="kk-membership.html" data-page="secretary-members"><i data-lucide="users"></i> KK Membership</a></li>
+        <li><a href="youth-organizations.html" data-page="secretary-orgs"><i data-lucide="building-2"></i> Youth Organizations</a></li>
+      </ul>
+    </div>
+    <div class="nav-group" data-role="secretary">
+      <div class="nav-label">Transparency</div>
+      <ul>
+        <li><a href="public-publication.html" data-page="secretary-publication"><i data-lucide="globe"></i> Public Publication</a></li>
+        <li><a href="notifications.html" data-page="secretary-notifications"><i data-lucide="bell"></i> Notifications <span class="nav-count" data-unread>0</span></a></li>
       </ul>
     </div>
     
@@ -120,6 +187,14 @@
     <div class="budget-mini" data-role="admin">
       <div class="row"><span>FY 2026 budget used</span><b>63.8%</b></div>
       <div class="progress-bar"><span style="width:63.8%"></span></div>
+    </div>
+    <div class="budget-mini" data-role="treasurer">
+      <div class="row"><span>FY 2026 budget used</span><b id="side-util">0%</b></div>
+      <div class="progress-bar"><span id="side-util-bar" style="width:0%"></span></div>
+    </div>
+    <div class="budget-mini" data-role="secretary">
+      <div class="row"><span>Pending documents</span><b>3</b></div>
+      <div class="progress-bar"><span style="width:25%"></span></div>
     </div>
     <div class="budget-mini" data-role="resident">
       <div class="row"><span>Account status</span><b id="side-verif">Verified</b></div>

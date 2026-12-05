@@ -6,11 +6,21 @@
       <button id="menu-btn" class="icon-btn" type="button" aria-label="Open menu" aria-expanded="false"><i data-lucide="menu"></i></button>
       <a href="dashboard.html" class="brand" aria-label="SK Project Monitor home">
         <span class="logos"><img class="logo-img seal" src="../Images/bg.jpeg" alt="Barangay seal"></span>
-        <span><b>SK Project Monitor</b><small data-role="admin">Admin Console</small><small data-role="resident">Resident Portal</small></span>
+        <span><b>SK Project Monitor</b><small data-role="admin">Admin Console</small><small data-role="treasurer">Treasurer Console</small><small data-role="secretary">Secretary Console</small><small data-role="resident">Resident Portal</small></span>
       </a>
     </div>
     
     <label class="search" data-role="admin">
+      <i data-lucide="search"></i>
+      <input id="global-search" type="search" placeholder="Search pages or records…" aria-label="Search pages or records" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <label class="search" data-role="treasurer">
+      <i data-lucide="search"></i>
+      <input id="global-search" type="search" placeholder="Search pages…" aria-label="Search pages" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <label class="search" data-role="secretary">
       <i data-lucide="search"></i>
       <input id="global-search" type="search" placeholder="Search pages or records…" aria-label="Search pages or records" autocomplete="off">
       <kbd>/</kbd>
@@ -26,12 +36,20 @@
         <button id="notif-btn" class="icon-btn" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notif-panel">
           <i data-lucide="bell"></i>
           <span class="count" data-role="admin" data-unread>0</span>
+          <span class="count" data-role="treasurer" data-unread>0</span>
+          <span class="count" data-role="secretary" data-unread>0</span>
           <span class="count" data-role="resident" data-unread>0</span>
         </button>
         <div id="notif-panel" class="dropdown" role="region" aria-label="Notifications">
           <!-- admin -->
           <div class="dd-head" data-role="admin"><span>Notifications</span><a href="notifications.html">View all</a></div>
           <div id="adm-notif-list" data-role="admin"></div>
+          <!-- treasurer -->
+          <div class="dd-head" data-role="treasurer"><span>Notifications</span><a href="notifications.html">View all</a></div>
+          <div id="tre-notif-list" data-role="treasurer"></div>
+          <!-- secretary -->
+          <div class="dd-head" data-role="secretary"><span>Notifications</span><a href="notifications.html">View all</a></div>
+          <div id="sec-notif-list" data-role="secretary"></div>
           <!-- resident (list is filled by resident.js) -->
           <div class="dd-head" data-role="resident"><span>Notifications</span><a href="notifications.html">View all</a></div>
           <div id="res-notif-list" data-role="resident"></div>
@@ -48,6 +66,14 @@
           <a class="dd-item" data-role="admin" href="user-management.html" role="menuitem"><i data-lucide="user-round"></i> Manage users</a>
           <a class="dd-item" data-role="admin" href="system-settings.html" role="menuitem"><i data-lucide="settings"></i> System settings</a>
           <a class="dd-item danger" data-role="admin" data-signout href="../Auth/login.html" role="menuitem"><i data-lucide="log-out"></i> Sign out</a>
+          
+          <a class="dd-item" data-role="treasurer" href="budget-management.html" role="menuitem"><i data-lucide="pie-chart"></i> Budget management</a>
+          <a class="dd-item" data-role="treasurer" href="financial-reports.html" role="menuitem"><i data-lucide="bar-chart-3"></i> Financial reports</a>
+          <a class="dd-item danger" data-role="treasurer" data-signout href="../Auth/login.html" role="menuitem"><i data-lucide="log-out"></i> Sign out</a>
+          
+          <a class="dd-item" data-role="secretary" href="meeting-management.html" role="menuitem"><i data-lucide="calendar-days"></i> Meeting management</a>
+          <a class="dd-item" data-role="secretary" href="sk-resolutions.html" role="menuitem"><i data-lucide="gavel"></i> SK resolutions</a>
+          <a class="dd-item danger" data-role="secretary" data-signout href="../Auth/login.html" role="menuitem"><i data-lucide="log-out"></i> Sign out</a>
           
           <a class="dd-item" data-role="resident" href="my-profile.html" role="menuitem"><i data-lucide="user-round"></i> My profile</a>
           <a class="dd-item" data-role="resident" href="account-verification.html" role="menuitem"><i data-lucide="badge-check"></i> Account verification</a>
