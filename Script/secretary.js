@@ -14,11 +14,12 @@
      Counters            resolutions          atomic resolution numbers (SK-RES-YYYY-NNN)
      Documents / Announcements                public copies written when something is published (source: "secretary")
      Notifications       every module         alerts for the council (admins) and residents, through SKNotify
-   Files go to Firebase Storage: secretary/private/… (council only) and secretary/public/… (published copies). */
+   Files need no Firebase Storage. The browser reads each file, shrinks photos, cuts it into pieces and keeps the pieces in Firestore:
+     Files/<id> + Files/<id>/parts/<n>               working copies (Secretary and council only)
+     PublicFiles/<id> + PublicFiles/<id>/parts/<n>   published copies (anyone can open them through file.html)  */
 import { SKStore, friendly } from "./admin-store.js";
-import { app, db } from "./firebase-config.js";
-import { doc, collection, query, where, getDocs, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { getStorage, ref as sref, uploadBytes, getDownloadURL, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js";
+import { db } from "./firebase-config.js";
+import { doc, collection, query, where, getDoc, getDocs, setDoc, deleteDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 /* ===================== constants ===================== */
 const YEAR = new Date().getFullYear();
@@ -29,7 +30,8 @@ const NEEDS = {
   "secretary-members": ["kk", "logs"], "secretary-orgs": ["orgs"], "secretary-publication": ["resolutions", "docs", "meetings", "logs"]
 };
 const MINUTES_STATUS = ["Not started", "Draft", "For Confirmation", "Confirmed", "Archived"];
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;          // per file, after images are shrunk
+const CHUNK = 700000;                        // base64 characters per Firestore document (a document can hold about 1 MB)
 const ALLOWED = /^(application\/pdf|image\/(png|jpe?g|webp)|application\/(msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet))|text\/plain)$/;
 const MIRROR_TYPE = { Resolutions: "Resolution", Planning: "Plan", Financial: "Financial", Accomplishments: "Report", Meetings: "Report", Administrative: "Report", Other: "Report" };
 const PH_MOBILE = /^(09\d{9}|\+639\d{9})$/;
@@ -113,16 +115,55 @@ const empty = (cols, msg) => `<tr><td colspan="${cols}" style="padding:18px;colo
 const liBones = (n = 3) => Array.from({ length: n }, (_, i) => `<li aria-hidden="true">${bone(72 - i * 9)}<div style="height:8px"></div>${bone(42 + i * 7, 9)}</li>`).join("");
 const fill = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
 
-/* ===================== files (Firebase Storage) ===================== */
-const bucket = () => getStorage(app);
+/* ===================== files (kept in Firestore, no Storage needed) ===================== */
+const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+/* Photos are scaled down and re-saved as JPEG so they fit comfortably; everything else is stored as it is. */
+async function shrinkImage(file) {
+  if (!/^image\/(png|jpe?g|webp)$/.test(file.type) || typeof createImageBitmap !== "function") return file;
+  try {
+    const bmp = await createImageBitmap(file), scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size <= 1.5 * 1024 * 1024) return file;
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch (e) { return file; }
+}
+const toBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(new Error("The file could not be read.")); r.readAsDataURL(blob); });
+async function putFile(coll, id, blob, meta) {
+  const b64 = await toBase64(blob), n = Math.max(1, Math.ceil(b64.length / CHUNK));
+  await setDoc(doc(db, coll, id), Object.assign({}, meta, { size: blob.size, chunks: n, createdAt: serverTimestamp() }));
+  for (let k = 0; k < n; k++) await setDoc(doc(db, coll, id, "parts", String(k).padStart(3, "0")), { i: k, data: b64.slice(k * CHUNK, (k + 1) * CHUNK) });
+}
+async function getFile(coll, id) {
+  const m = await getDoc(doc(db, coll, id)); if (!m.exists()) throw new Error("The file was not found. It may have been removed.");
+  const meta = m.data(), snap = await getDocs(collection(db, coll, id, "parts"));
+  const parts = snap.docs.map((d) => d.data()).sort((a, b) => a.i - b.i);
+  if (parts.length !== meta.chunks) throw new Error("The file is incomplete. Upload it again.");
+  const arrays = parts.map((p) => { const bin = atob(p.data), u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); return u; });
+  return { meta, blob: new Blob(arrays, { type: meta.type || "application/octet-stream" }) };
+}
+async function removeFile(coll, id) {
+  const snap = await getDocs(collection(db, coll, id, "parts"));
+  await Promise.all(snap.docs.map((d) => deleteDoc(d.ref))); await deleteDoc(doc(db, coll, id));
+}
+const prepared = new WeakMap();
+/* Checks a file (type and size, after photos are shrunk) WITHOUT writing anything, so a refused file never leaves a record behind. */
+async function prepare(f) {
+  if (prepared.has(f)) return prepared.get(f);
+  if (!ALLOWED.test(f.type)) throw new Error(`${f.name}: only PDF, Word, Excel, image or text files are allowed.`);
+  const blob = await shrinkImage(f);
+  if (blob.size > MAX_BYTES) throw new Error(`${f.name} is ${(blob.size / 1048576).toFixed(1)} MB. The limit is 5 MB. Compress it, or paste a link to the file instead.`);
+  prepared.set(f, blob); return blob;
+}
+const checkFiles = (files) => Promise.all(files.map(prepare));
 async function uploadFiles(folder, id, files) {
   const out = [];
   for (const f of files) {
-    if (f.size > MAX_BYTES) throw new Error(`${f.name} is larger than 10 MB.`);
-    if (!ALLOWED.test(f.type)) throw new Error(`${f.name}: only PDF, Word, Excel, image or text files are allowed.`);
-    const path = `secretary/private/${folder}/${id}/${Date.now()}-${slug(f.name)}`;
-    await uploadBytes(sref(bucket(), path), f, { contentType: f.type });
-    out.push({ name: f.name, path, size: f.size, type: f.type });
+    const blob = await prepare(f);
+    const fileId = newId();
+    await putFile("Files", fileId, blob, { name: blob.name || f.name, type: blob.type || f.type, folder, ref: id });
+    out.push({ name: blob.name || f.name, fileId, size: blob.size, type: blob.type || f.type });
   }
   return out;
 }
@@ -130,25 +171,25 @@ const linkFile = (url) => { if (!url) return null; if (!/^https?:\/\//i.test(url
 const filesOf = (id) => { const el = $(id); return el && el.files ? [...el.files] : []; };
 async function openFile(a, download) {
   if (!a) return;
+  if (a.link) return void window.open(a.link, "_blank", "noopener");
+  const win = download ? null : window.open("", "_blank");               // opened straight away so the browser does not block it
   try {
-    if (a.link) return void window.open(a.link, "_blank", "noopener");
-    if (download) {
-      const blob = await getBlob(sref(bucket(), a.path)), l = document.createElement("a");
-      l.href = URL.createObjectURL(blob); l.download = a.name || "file"; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); return;
-    }
-    window.open(await getDownloadURL(sref(bucket(), a.path)), "_blank", "noopener");
-  } catch (e) { say("error", "Could not open the file", friendly(e)); }
+    const { meta, blob } = await getFile("Files", a.fileId), url = URL.createObjectURL(blob);
+    if (download) { const l = document.createElement("a"); l.href = url; l.download = a.name || meta.name || "file"; l.click(); }
+    else if (win) { win.opener = null; win.location.href = url; }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { if (win) win.close(); say("error", "Could not open the file", e && e.message && !e.code ? e.message : friendly(e)); }
 }
-/* A published copy lives in secretary/public so residents can read it; the working file stays private. */
-async function makePublicCopy(a, folder, id) {
+/* A published copy goes to PublicFiles so residents can open it (through file.html); the working file stays private. */
+async function makePublicCopy(a) {
   if (!a) return null;
   if (a.link) return { name: a.name, link: a.link, url: a.link };
-  const blob = await getBlob(sref(bucket(), a.path)), pp = `secretary/public/${folder}/${id}/${slug(a.name)}`;
-  await uploadBytes(sref(bucket(), pp), blob, { contentType: a.type || blob.type });
-  return { name: a.name, path: pp, type: a.type || blob.type, url: await getDownloadURL(sref(bucket(), pp)) };
+  const { meta, blob } = await getFile("Files", a.fileId), pid = newId();
+  await putFile("PublicFiles", pid, blob, { name: meta.name, type: meta.type });
+  return { name: a.name, fileId: pid, type: meta.type, size: meta.size, url: new URL("../file.html?f=" + pid, location.href).href };
 }
-const dropPublicCopy = (a) => { if (a && a.path) deleteObject(sref(bucket(), a.path)).catch(() => {}); };
-const dropFiles = (list) => att(list).forEach((a) => a.path && deleteObject(sref(bucket(), a.path)).catch(() => {}));
+const dropPublicCopy = (a) => { if (a && a.fileId) removeFile("PublicFiles", a.fileId).catch(() => {}); };
+const dropFiles = (list) => att(list).forEach((a) => a.fileId && removeFile("Files", a.fileId).catch(() => {}));
 const fileBtns = (list, key) => att(list).map((a, i) => `<button type="button" class="file-link" data-file="${key}" data-i="${i}">${esc(a.name)}</button>`).join(" \u00B7 ") || '<span class="muted">\u2014</span>';
 
 /* ===================== pop-ups (used for the less common actions) ===================== */
@@ -218,8 +259,9 @@ async function saveMeeting(btn) {
       await store.meetings.update(id, Object.assign({}, v, { attachments: att(m.attachments).concat(await uploadFiles("meetings", id, files)) }));
       await log("Meeting updated", "Meeting", id, `${v.title} (${v.date})`);
     } else {
+      await checkFiles(files);
       const r = await store.meetings.add(Object.assign({}, v, { status: "Scheduled", minutesStatus: "Not started", minutes: "", attendance: [], attachments: [], announced: false }));
-      if (files.length) await store.meetings.update(r.id, { attachments: await uploadFiles("meetings", r.id, files) });
+      if (files.length) { try { await store.meetings.update(r.id, { attachments: await uploadFiles("meetings", r.id, files) }); } catch (e) { await store.meetings.remove(r.id).catch(() => {}); throw e; } }
       await log("Meeting scheduled", "Meeting", r.id, `${v.title} on ${v.date} ${v.time}`);
       tell(`scheduled ${v.meetingType}: \u201C${v.title}\u201D on ${fdate(v.date)} at ${ftime(v.time)}, ${v.venue || "venue to be announced"}.`, "calendar-plus", "dashboard.html");
     }
@@ -410,7 +452,7 @@ function signedCopy(r) {
     onSubmit: async (v) => {
       const next = v.file.file ? (await uploadFiles("resolutions", r.id, [v.file.file]))[0] : linkFile(v.file.link);
       if (!next) throw new Error("Choose a file or paste a link.");
-      if (r.signedFile && r.signedFile.path) dropFiles([r.signedFile]);
+      if (r.signedFile && r.signedFile.fileId) dropFiles([r.signedFile]);
       await store.resolutions.update(r.id, { signedFile: next });
       await log("Signed copy saved", "Resolution", r.id, `${r.resolutionNo}: ${next.name}`);
     } });
@@ -473,9 +515,12 @@ async function saveDocument(btn) {
       await store.docs.update(id, Object.assign({}, v, { attachments: att(d.attachments).concat(extra) }));
       await log("Document updated", "Document", id, v.title);
     } else {
+      await checkFiles(files);
       const r = await store.docs.add(Object.assign({}, v, { status: "Draft", attachments: [], published: false }));
-      const extra = (await uploadFiles("documents", r.id, files)).concat(link ? [link] : []);
-      if (extra.length) await store.docs.update(r.id, { attachments: extra });
+      try {
+        const extra = (await uploadFiles("documents", r.id, files)).concat(link ? [link] : []);
+        if (extra.length) await store.docs.update(r.id, { attachments: extra });
+      } catch (e) { await store.docs.remove(r.id).catch(() => {}); throw e; }
       await log("Document filed", "Document", r.id, `${v.title} (${v.category})`);
     }
     setVal("d-link", ""); resetDocForm(); toast(id ? "Document updated." : "Document saved.");
@@ -623,8 +668,9 @@ async function saveOrg(btn) {
       const o = orgOf(id); if (!o) throw new Error("That organization no longer exists.");
       await store.orgs.update(id, Object.assign({}, v, { attachments: att(o.attachments).concat(await uploadFiles("organizations", id, files)) })); await log("Organization updated", "Organization", id, v.name);
     } else {
+      await checkFiles(files);
       const r = await store.orgs.add(Object.assign({}, v, { registrationDate: today(), attachments: [] }));
-      if (files.length) await store.orgs.update(r.id, { attachments: await uploadFiles("organizations", r.id, files) });
+      if (files.length) { try { await store.orgs.update(r.id, { attachments: await uploadFiles("organizations", r.id, files) }); } catch (e) { await store.orgs.remove(r.id).catch(() => {}); throw e; } }
       await log("Organization registered", "Organization", r.id, `${v.name} (${v.orgType})`);
       tell(`registered the youth organization \u201C${v.name}\u201D (${v.orgType}).`, "building-2", "dashboard.html");
     }
