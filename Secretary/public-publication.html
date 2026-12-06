@@ -26,6 +26,44 @@
   .agenda li button { margin-left:auto; }
   .badge.plain { background:#EEF1E8; color:#4a5740; }
   .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+
+  /* loading bones + small helpers used by the live Secretary pages */
+  .sec-bone { display:block; height:12px; border-radius:6px; background:linear-gradient(90deg,#e3ecd0 25%,#f4f8ea 37%,#e3ecd0 63%); background-size:400% 100%; animation:secBone 1.3s ease infinite; }
+  @keyframes secBone { 0% { background-position:100% 50%; } 100% { background-position:0 50%; } }
+  @media (prefers-reduced-motion: reduce) { .sec-bone { animation:none; } }
+  .muted { color:var(--muted); font-size:.8rem; }
+  .row-actions { white-space:nowrap; }
+  .modal-backdrop { position:fixed; inset:0; background:rgba(12,24,5,.5); display:flex; align-items:center; justify-content:center; z-index:300; padding:16px; }
+  .modal { background:#fff; border-radius:18px; width:100%; max-width:560px; max-height:92vh; overflow-y:auto; padding:22px; box-shadow:0 24px 48px rgba(12,24,5,.28); }
+  .modal.wide { max-width:760px; }
+  .modal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .modal-header h3 { color:var(--primary); font-size:1.05rem; }
+  .modal .icon-close { background:none; border:0; font-size:1.5rem; line-height:1; cursor:pointer; color:var(--muted); }
+  .modal .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .modal .fg.full, .modal .form-group.full { grid-column:1 / -1; }
+  .modal .form-group { margin-bottom:12px; }
+  .modal label { display:block; font-size:.8rem; font-weight:700; margin-bottom:4px; }
+  .modal input, .modal select, .modal textarea { width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:10px; font:inherit; font-size:.88rem; }
+  .modal .check { display:flex; gap:8px; align-items:flex-start; font-weight:500; }
+  .modal .check input { width:auto; margin-top:3px; }
+  .modal .form-error { color:var(--danger); font-size:.84rem; min-height:1.2em; }
+  .modal .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  .modal .detail { display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:.88rem; margin:0; }
+  .modal .detail dt { color:var(--muted); font-weight:700; font-size:.78rem; text-transform:uppercase; }
+  .modal .detail dd { margin:0; white-space:pre-wrap; word-break:break-word; }
+  .modal h4 { margin:14px 0 6px; color:var(--primary); font-size:.9rem; }
+  .modal .history { list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:.82rem; }
+  .modal .history li { padding:8px 10px; border-left:3px solid var(--primary-light); background:#F8FBF0; border-radius:6px; }
+  .modal .attach { border:1px dashed var(--border); border-radius:12px; padding:10px; display:grid; gap:8px; background:#F8FBF0; }
+  .modal .attach .keep { display:flex; gap:8px; align-items:center; font-size:.82rem; font-weight:500; }
+  .modal .attach .keep input { width:auto; }
+  .file-link { background:none; border:0; padding:0; color:var(--primary); font:inherit; font-size:.82rem; font-weight:600; cursor:pointer; text-decoration:underline; }
+  .att-row { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; cursor:pointer; }
+  .att-row input { width:auto; accent-color:var(--primary); }
+  .att-row small { color:var(--muted); }
+  .editing-note { display:none; padding:8px 12px; border-radius:10px; background:#e3efc6; color:#3d5d12; font-size:.82rem; margin-bottom:12px; }
+  .editing-note.on { display:block; }
+  @media (max-width:640px){ .modal .form-grid { grid-template-columns:1fr; } }
 </style>
 </head>
 <body data-page="secretary-publication" data-role="secretary">
@@ -50,11 +88,11 @@
     <div class="two">
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="send"></i> Prepare a publication</h2></div>
-        <form class="admin-form" data-msg="Publication scheduled.">
+        <form class="admin-form" data-managed data-sec="publication" novalidate>
           <div class="form-grid">
-            <div class="fg full"><label for="p-doc">Item to publish</label><select id="p-doc"><option>SK-RES-2026-023: Approving the 2027 ABYIP</option><option>2027 ABYIP</option><option>CBYDP 2026–2028</option><option>Meeting announcement: KK General Assembly</option></select></div>
+            <div class="fg full"><label for="p-doc">Item to publish</label><select id="p-doc"><option value="">Loading…</option></select></div>
             <div class="fg"><label for="p-cat">Category</label><select id="p-cat"><option>Resolutions</option><option>Planning</option><option>Accomplishments</option><option>Announcements</option></select></div>
-            <div class="fg"><label for="p-vis">Visibility</label><select id="p-vis"><option>Public</option><option>Residents only</option></select></div>
+            <div class="fg"><label for="p-vis">Visibility</label><select id="p-vis"><option>Public</option></select></div>
             <div class="fg"><label for="p-date">Publication date</label><input id="p-date" type="date"></div>
           </div>
           <button class="btn dark" type="submit"><i data-lucide="globe"></i> Publish</button>
@@ -62,25 +100,16 @@
       </section>
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="scroll-text"></i> Audit record</h2></div>
-        <ul class="feed">
-          <li><span class="ic"><i data-lucide="globe"></i></span><div><b>SK-RES-2026-020 published</b><small>Oct 16 · Secretary</small></div></li>
-          <li><span class="ic"><i data-lucide="eye-off"></i></span><div><b>2024 Accomplishment Report unpublished</b><small>Sep 30 · Secretary</small></div></li>
-          <li><span class="ic"><i data-lucide="archive"></i></span><div><b>Outdated announcement archived</b><small>Sep 12 · Secretary</small></div></li>
-        </ul>
+        <ul class="feed" id="pubAudit"></ul>
       </section>
     </div>
 
     <section class="panel">
       <div class="panel-head"><h2><i data-lucide="newspaper"></i> Published content</h2></div>
       <div class="table-wrap">
-        <table>
+        <table data-tools="off">
           <thead><tr><th>Title</th><th>Category</th><th>Published</th><th>Visibility</th><th>State</th><th class="act">Actions</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Scholarship assistance guidelines</strong></td><td>Resolutions</td><td>Oct 16, 2026</td><td>Public</td><td><span class="badge ok" data-state>Live</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
-            <tr><td><strong>2027 ABYIP</strong></td><td>Planning</td><td>Dec 1, 2026</td><td>Public</td><td><span class="badge ok" data-state>Live</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
-            <tr><td><strong>KK General Assembly notice</strong></td><td>Announcements</td><td>Dec 4, 2026</td><td>Residents only</td><td><span class="badge info" data-state>Scheduled</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
-            <tr><td><strong>2024 Accomplishment Report</strong></td><td>Accomplishments</td><td>Feb 2, 2025</td><td>Public</td><td><span class="badge plain" data-state>Unpublished</span></td><td class="row-actions"><button type="button" class="icon-act" data-row-act="view" title="View" aria-label="View"><i data-lucide="eye"></i></button><button type="button" class="icon-act" data-row-act="edit" title="Edit" aria-label="Edit"><i data-lucide="pencil"></i></button><button type="button" class="icon-act" data-row-act="unpublish" title="Unpublish" aria-label="Unpublish"><i data-lucide="eye-off"></i></button><button type="button" class="icon-act" data-row-act="archive" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button></td></tr>
-          </tbody>
+          <tbody id="rows"><tr aria-hidden="true"><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td></tr><tr aria-hidden="true"><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td></tr><tr aria-hidden="true"><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td></tr><tr aria-hidden="true"><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td></tr></tbody>
         </table>
       </div>
     </section>
@@ -90,28 +119,9 @@
 <div id="footer-placeholder"></div>
 </div>
 
-<script>
-  /* Row actions. Archive and unpublish keep the record and add it to the audit trail (wire to Firestore later). */
-  document.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-row-act]"); if (!b) return;
-    const tr = b.closest("tr"), name = tr.cells[0].textContent.trim(), act = b.dataset.rowAct;
-    const state = tr.querySelector("[data-state]");
-    if (act === "archive" || act === "unpublish") {
-      const archive = act === "archive";
-      const ok = await SKAlert.confirm(
-        (archive ? "Archive" : "Unpublish") + " \u201C" + name + "\u201D?",
-        archive ? "It stays on record and can be found in the archive." : "It will be removed from the public portal. An audit record is kept.",
-        archive ? "Yes, archive it" : "Yes, unpublish it");
-      if (!ok) return;
-      if (state) { state.className = "badge plain"; state.textContent = archive ? "Archived" : "Unpublished"; }
-      SKAlert.success(archive ? "Archived" : "Unpublished", "\u201C" + name + "\u201D was " + (archive ? "archived." : "unpublished."));
-      return;
-    }
-    window.showToast({ view: "Opening", edit: "Editing", download: "Preparing download for" }[act] + " \u201C" + name + "\u201D (demo).");
-  });
-</script>
 <script src="../Script/session.js"></script>
 <script src="../Script/notifications.js"></script>
+<script type="module" src="../Script/secretary.js"></script>
 <script type="module" src="../Script/admin-core.js"></script>
 </body>
 </html>

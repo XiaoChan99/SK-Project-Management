@@ -482,7 +482,7 @@ window.showToast = (m) => SKAlert.toast(m);
    Seats follow the SK structure: 1 Chairperson, 7 Kagawads, 1 Secretary, 1 Treasurer. */
   const SK_POSITIONS = ["SK Chairperson", "SK Kagawad", "SK Secretary", "SK Treasurer"];
   const SK_SEATS = { "SK Chairperson": 1, "SK Kagawad": 7, "SK Secretary": 1, "SK Treasurer": 1 };
-  const isSK = (r) => r.role === "admin" || r.role === "treasurer";
+  const isSK = (r) => r.role === "admin" || r.role === "treasurer" || r.role === "secretary";
   const PH_MOBILE = /^(09\d{9}|\+639\d{9})$/;
   function skMemberCheck(d, rows, row) {
     if (d.phone && !PH_MOBILE.test(String(d.phone).replace(/[\s-]/g, ""))) return "Enter a valid Philippine mobile number, for example 0917 123 4567.";
@@ -498,7 +498,7 @@ window.showToast = (m) => SKAlert.toast(m);
     statusOf: (r) => r.status || "Active",
     async create(d) {
       if (SK_POSITIONS.indexOf(d.title) < 0) throw new Error("Only SK positions can be added here.");   // never create a non-SK account from this page
-      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title, phone: d.phone, role: d.title === "SK Treasurer" ? "treasurer" : "admin" });   // the Treasurer gets the Treasurer portal
+      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title, phone: d.phone, role: d.title === "SK Treasurer" ? "treasurer" : d.title === "SK Secretary" ? "secretary" : "admin" });   // Treasurer and Secretary get their own portals
       return r.emailed
         ? `Account created for ${d.name}. A link to set their password was emailed to ${d.email}.`
         : `Account created for ${d.name}, but the setup email couldn't be sent. Ask them to use \u201CForgot password\u201D on the login page.`;
@@ -510,13 +510,13 @@ window.showToast = (m) => SKAlert.toast(m);
         opts: (row) => (row && row.title && SK_POSITIONS.indexOf(row.title) < 0 ? [row.title].concat(SK_POSITIONS) : SK_POSITIONS),
         hint: "SK members only. Limits: 1 Chairperson, 7 Kagawads, 1 Secretary, 1 Treasurer. Shown in the header after they sign in." },
       { name: "phone", label: "Mobile number", type: "tel", full: 1, ph: "0917 123 4567", hint: "Optional. Used by the SK office only." },
-      { name: "role", label: "Role", type: "select", opts: ["Resident", "Admin", "Treasurer"], editOnly: 1, format: cap, parse: (v) => v.toLowerCase(), show: cap, hint: "Admins use the admin area; Treasurers use the Treasurer portal." },
+      { name: "role", label: "Role", type: "select", opts: ["Resident", "Admin", "Treasurer", "Secretary"], editOnly: 1, format: cap, parse: (v) => v.toLowerCase(), show: cap, hint: "The portal this account opens after sign-in. It is read from this role in Firestore." },
       { name: "status", label: "Account status", type: "select", opts: ["Active", "Disabled"], default: "Active", editOnly: 1, hint: "Disabled accounts can't sign in." },
       { name: "verified", label: "Verified resident", type: "select", opts: ["Yes", "No"], editOnly: 1, format: (v) => (v ? "Yes" : "No"), parse: (v) => v === "Yes", show: (v) => (v ? "Yes" : "No") }
     ],
     columns: [
       { label: "Name", render: (r) => `<strong>${esc(r.name || r.email)}</strong>${r.title ? `<br><small>${esc(r.title)}</small>` : ""}` },
-      { label: "Role", render: (r) => fmt.badge(r.role === "admin" || r.role === "treasurer" ? "info" : "plain", r.role === "admin" ? "SK Member" : r.role === "treasurer" ? "SK Treasurer" : "Resident") },
+      { label: "Role", render: (r) => fmt.badge(isSK(r) ? "info" : "plain", r.role === "admin" ? "SK Member" : r.role === "treasurer" ? "SK Treasurer" : r.role === "secretary" ? "SK Secretary" : "Resident") },
       { label: "Email", render: (r) => esc(r.email) },
       { label: "Status", render: (r) => fmt.badge(USR_TONE[r.status || "Active"], r.status || "Active") }
     ],
@@ -527,6 +527,7 @@ window.showToast = (m) => SKAlert.toast(m);
       if (data.verified === true && !before.verified) notify((N) => N.push(before.email, { key: "verified-" + sk(before.email), icon: "badge-check", type: "account", href: "account-verification.html", text: "Your account was verified by the SK office. You can now apply for programs and vote." }));
       if (data.role === "admin" && before.role !== "admin") notify((N) => N.push(before.email, { icon: "shield-check", type: "account", href: "dashboard.html", text: "You were given SK admin access." }));
       if (data.role === "treasurer" && before.role !== "treasurer") notify((N) => N.push(before.email, { icon: "landmark", type: "account", href: "dashboard.html", text: "You were given SK Treasurer access." }));
+      if (data.role === "secretary" && before.role !== "secretary") notify((N) => N.push(before.email, { icon: "clipboard-signature", type: "account", href: "dashboard.html", text: "You were given SK Secretary access." }));
     },
     validate(d, rows, row) {
       if (!row) {
@@ -656,7 +657,7 @@ window.showToast = (m) => SKAlert.toast(m);
 (function () {
   "use strict";
   const ROLE = document.body.dataset.role;
-  if (!/^(notifications|treasury-notifications)$/.test(document.body.dataset.page) || (ROLE !== "admin" && ROLE !== "treasurer")) return;
+  if (!/^(notifications|treasury-notifications|secretary-notifications)$/.test(document.body.dataset.page) || (ROLE !== "admin" && ROLE !== "treasurer" && ROLE !== "secretary")) return;
   const app = document.getElementById("app"); if (!app) return;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const TYPES = [["all", "All"], ["unread", "Unread"], ["submission", "Submissions"], ["event", "Events"], ["program", "Programs"], ["account", "Accounts"], ["general", "General"]];
@@ -692,17 +693,32 @@ window.showToast = (m) => SKAlert.toast(m);
 
 /* ===== Admin layout loader ===== */
 (async function () {
-  /* Role guard: send the user to their own area if this page isn't for their role */
-  if (window.SKAuth) {
-    const pageRole = document.body.dataset.role;
-    if (pageRole && !SKAuth.guard(pageRole)) return;
+  /* Role guard: send the user to their own area if this page isn't for their role.
+     Without Script/session.js nobody can be identified, so stop here instead of showing every role's menus. */
+  if (!window.SKAuth) {
+    console.error("SK Project Monitor: Script/session.js did not load, so the signed-in role is unknown. Check the <script src=\"../Script/session.js\"> path on this page.");
+    document.body.insertAdjacentHTML("afterbegin", '<div role="alert" style="margin:16px;padding:14px 16px;border-radius:12px;background:#fdecea;color:#7a1a14;font:600 14px system-ui">The page could not identify your account because <code>Script/session.js</code> did not load. Check that the file exists next to the other scripts, then refresh.</div>');
+    document.body.classList.add("is-ready");
+    return;
+  }
+  {
+    const role = await SKAuth.ready;                 // the account's role, read from Firestore (Users/<uid>.role)
+    if (!role) {
+      document.body.insertAdjacentHTML("afterbegin", '<div role="alert" style="margin:16px;padding:16px 18px;border-radius:12px;background:#fdecea;color:#7a1a14;font:600 14px/1.5 system-ui"><div style="font-size:15px;margin-bottom:6px">We couldn\u2019t confirm your account\u2019s role.</div><div style="font-weight:500">Your portal is decided by the role saved on your account in the database, and it could not be read (no profile, no valid role, no connection, or the database rules are not published yet). Open the browser console for the exact reason. <a href="../Auth/login.html" data-signout style="color:#7a1a14;text-decoration:underline">Sign out and try again</a>.</div></div>');
+      document.body.classList.add("is-ready");
+      return;
+    }
+    const pageRole = document.body.dataset.role || "admin";
+    if (!SKAuth.guard(pageRole)) return;             // this page belongs to another role: go to the portal for the Firestore role
   }
   const basePath = "../Layout/";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------- 0. Bone structure (skeleton) loading ---------- */
+  /* ---------- 0. Bone structure (skeleton) loading ----------
+     Real data stays hidden (see admin.css, body:not(.is-ready)) and animated bones
+     are drawn over each data block until the page is ready. */
   const BONES = {
     stat: [
       "left:20px;top:22px;width:42%;height:12px",
@@ -792,13 +808,15 @@ window.showToast = (m) => SKAlert.toast(m);
     }
   }));
 
-  // =========================================================================
-  // CRITICAL FIX: Filter the sidebar/header NOW that they are in the DOM.
-  // session.js removes elements whose data-role doesn't match the logged-in user.
-  // =========================================================================
-  if (window.SKAuth && window.SKAuth.tidyNow) {
-    window.SKAuth.tidyNow(); 
-  }
+  /* ---------- 1b. Keep only this role's header, sidebar and footer items ----------
+     session.js already does this as the partials arrive; doing it here as well means the menus are right even if that
+     observer was late, so a Secretary never sees the Admin, Treasurer or Resident navigation. */
+  (function enforceRole() {
+    const role = SKAuth.role(), s = SKAuth.current();
+    const LABEL = { admin: "SK Admin", treasurer: "SK Treasurer", secretary: "SK Secretary", resident: "Resident" };
+    $$("[data-role]").forEach((el) => { if (el.tagName !== "BODY" && (!role || el.dataset.role.split(/\s+/).indexOf(role) < 0)) el.remove(); });
+    if (s) $$("[data-user]").forEach((n) => { if (n.dataset.user !== "initials") n.textContent = s[n.dataset.user] || (n.dataset.user === "title" ? LABEL[role] || "" : ""); });
+  })();
 
   const icons = () => window.lucide && window.lucide.createIcons();
 
@@ -815,6 +833,8 @@ window.showToast = (m) => SKAlert.toast(m);
 
   const yearEl = $("#year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+  /* ---------- 2. Toast: window.showToast is defined at the top of this file (SweetAlert2) ---------- */
 
   /* ---------- 3. Sidebar active link + mobile drawer ---------- */
   const currentPage = document.body.dataset.page;

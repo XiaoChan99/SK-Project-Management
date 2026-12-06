@@ -125,16 +125,20 @@
   }
 
   function init() {
-    if (!sessionUser()) { mode = "local"; return; }
+    if (!window.SKAuth || !SKAuth.current()) { mode = "local"; return; }
     let done = false;
-    const timer = setTimeout(() => { if (!done) { done = true; toLocal("sign-in did not resolve in time"); } }, 7000);
-    Promise.all([import("./firebase-config.js"), import("https://www.gstatic.com/firebasejs/" + FB + "/firebase-auth.js"), import("https://www.gstatic.com/firebasejs/" + FB + "/firebase-firestore.js")])
+    const timer = setTimeout(() => { if (!done) { done = true; toLocal("sign-in did not resolve in time"); } }, 15000);
+    (SKAuth.ready || Promise.resolve(SKAuth.role())).then((role) => {   // wait until the role has been read from Firestore
+      if (!role) { if (!done) { done = true; clearTimeout(timer); toLocal("role not confirmed"); } return; }
+      connect();
+    });
+    function connect() { Promise.all([import("./firebase-config.js"), import("https://www.gstatic.com/firebasejs/" + FB + "/firebase-auth.js"), import("https://www.gstatic.com/firebasejs/" + FB + "/firebase-firestore.js")])
       .then(([cfg, a, f]) => a.onAuthStateChanged(cfg.auth, (user) => {
         if (done || !user) return;
         done = true; clearTimeout(timer);
         try { startCloud(f, f.getFirestore(cfg.auth.app), user); } catch (e) { toLocal(e); }
       }))
-      .catch((e) => { if (!done) { done = true; clearTimeout(timer); toLocal(e); } });
+      .catch((e) => { if (!done) { done = true; clearTimeout(timer); toLocal(e); } }); }
   }
 
   /* =====================================================================
@@ -186,7 +190,7 @@
 
     /* Fill the bell badge and the header dropdown for whoever is signed in (admin or resident). */
     bindHeader() {
-      const me = cu || sessionUser(); if (!me) return;
+      const me = cu || sessionUser(); if (!me || !me.role) return;
       const list = SKNotify.list(me.email, me.role), u = list.filter((n) => !n.read).length;
       document.querySelectorAll("[data-unread]").forEach((n) => { n.textContent = u > 99 ? "99+" : u; n.style.display = u ? "" : "none"; });
       const host = document.getElementById({ admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list" }[me.role] || "res-notif-list");

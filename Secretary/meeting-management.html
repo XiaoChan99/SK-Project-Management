@@ -29,6 +29,44 @@
   .attend { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:8px; margin-bottom:16px; }
   .attend label { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; cursor:pointer; }
   .attend input { width:auto; accent-color:var(--primary); }
+
+  /* loading bones + small helpers used by the live Secretary pages */
+  .sec-bone { display:block; height:12px; border-radius:6px; background:linear-gradient(90deg,#e3ecd0 25%,#f4f8ea 37%,#e3ecd0 63%); background-size:400% 100%; animation:secBone 1.3s ease infinite; }
+  @keyframes secBone { 0% { background-position:100% 50%; } 100% { background-position:0 50%; } }
+  @media (prefers-reduced-motion: reduce) { .sec-bone { animation:none; } }
+  .muted { color:var(--muted); font-size:.8rem; }
+  .row-actions { white-space:nowrap; }
+  .modal-backdrop { position:fixed; inset:0; background:rgba(12,24,5,.5); display:flex; align-items:center; justify-content:center; z-index:300; padding:16px; }
+  .modal { background:#fff; border-radius:18px; width:100%; max-width:560px; max-height:92vh; overflow-y:auto; padding:22px; box-shadow:0 24px 48px rgba(12,24,5,.28); }
+  .modal.wide { max-width:760px; }
+  .modal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .modal-header h3 { color:var(--primary); font-size:1.05rem; }
+  .modal .icon-close { background:none; border:0; font-size:1.5rem; line-height:1; cursor:pointer; color:var(--muted); }
+  .modal .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .modal .fg.full, .modal .form-group.full { grid-column:1 / -1; }
+  .modal .form-group { margin-bottom:12px; }
+  .modal label { display:block; font-size:.8rem; font-weight:700; margin-bottom:4px; }
+  .modal input, .modal select, .modal textarea { width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:10px; font:inherit; font-size:.88rem; }
+  .modal .check { display:flex; gap:8px; align-items:flex-start; font-weight:500; }
+  .modal .check input { width:auto; margin-top:3px; }
+  .modal .form-error { color:var(--danger); font-size:.84rem; min-height:1.2em; }
+  .modal .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  .modal .detail { display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:.88rem; margin:0; }
+  .modal .detail dt { color:var(--muted); font-weight:700; font-size:.78rem; text-transform:uppercase; }
+  .modal .detail dd { margin:0; white-space:pre-wrap; word-break:break-word; }
+  .modal h4 { margin:14px 0 6px; color:var(--primary); font-size:.9rem; }
+  .modal .history { list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:.82rem; }
+  .modal .history li { padding:8px 10px; border-left:3px solid var(--primary-light); background:#F8FBF0; border-radius:6px; }
+  .modal .attach { border:1px dashed var(--border); border-radius:12px; padding:10px; display:grid; gap:8px; background:#F8FBF0; }
+  .modal .attach .keep { display:flex; gap:8px; align-items:center; font-size:.82rem; font-weight:500; }
+  .modal .attach .keep input { width:auto; }
+  .file-link { background:none; border:0; padding:0; color:var(--primary); font:inherit; font-size:.82rem; font-weight:600; cursor:pointer; text-decoration:underline; }
+  .att-row { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:#fff; font-size:.88rem; cursor:pointer; }
+  .att-row input { width:auto; accent-color:var(--primary); }
+  .att-row small { color:var(--muted); }
+  .editing-note { display:none; padding:8px 12px; border-radius:10px; background:#e3efc6; color:#3d5d12; font-size:.82rem; margin-bottom:12px; }
+  .editing-note.on { display:block; }
+  @media (max-width:640px){ .modal .form-grid { grid-template-columns:1fr; } }
 </style>
 </head>
 <body data-page="secretary-meetings" data-role="secretary">
@@ -51,7 +89,9 @@
     <div class="two">
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="calendar-plus"></i> Schedule a meeting or assembly</h2></div>
-        <form class="admin-form" data-msg="Meeting scheduled.">
+        <form class="admin-form" data-managed data-sec="meeting" novalidate>
+          <input type="hidden" id="m-id">
+          <div class="editing-note" id="m-note"></div>
           <div class="form-grid">
             <div class="fg full"><label for="m-title">Title</label><input id="m-title" required placeholder="e.g. Regular SK Meeting"></div>
             <div class="fg"><label for="m-type">Type</label><select id="m-type"><option>SK meeting</option><option>KK assembly</option><option>Special meeting</option></select></div>
@@ -60,36 +100,33 @@
             <div class="fg"><label for="m-time">Time</label><input id="m-time" type="time" required></div>
             <div class="fg full"><label for="m-venue">Venue</label><input id="m-venue" placeholder="Barangay Hall"></div>
           </div>
-          <button class="btn dark" type="submit"><i data-lucide="save"></i> Save meeting</button>
+          <div class="btn-row"><button class="btn dark" type="submit" id="m-save"><i data-lucide="save"></i> Save meeting</button><button class="btn ghost" type="button" id="m-cancel" hidden data-act="mtg:cancel-edit">Cancel edit</button></div>
         </form>
       </section>
       <section class="panel">
         <div class="panel-head"><h2><i data-lucide="list-checks"></i> Agenda</h2></div>
-        <ul class="agenda" id="agenda">
-          <li><i data-lucide="grip-vertical"></i> Call to order and roll call</li>
-          <li><i data-lucide="grip-vertical"></i> Approval of previous minutes</li>
-          <li><i data-lucide="grip-vertical"></i> Youth Sports Fund resolution</li>
-        </ul>
+        <ul class="agenda" id="agenda"></ul>
         <div class="fg"><label for="ag-in">Add agenda item</label><input id="ag-in" placeholder="Type an item and press Enter"></div>
-        <label class="dropzone"><input type="file" multiple><i data-lucide="paperclip"></i><br><span>Attach supporting files</span></label>
+        <label class="dropzone"><input type="file" id="m-files" multiple accept=".pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.txt"><i data-lucide="paperclip"></i><br><span>Attach supporting files</span></label>
       </section>
     </div>
 
     <section class="panel">
       <div class="panel-head"><h2><i data-lucide="user-check"></i> Attendance and minutes</h2></div>
-      <form class="admin-form" data-reset="off" data-msg="Attendance and minutes saved.">
-        <div class="fg"><label for="am-meeting">Meeting</label><select id="am-meeting"><option>Regular SK Meeting, Nov 28, 2026</option><option>KK General Assembly, Nov 14, 2026</option><option>Special Meeting: Sports Fest, Oct 30, 2026</option></select></div>
-        <div class="attend" id="attend" role="group" aria-label="Attendance">
-          <label><input type="checkbox" checked> Elena Rivera, Chairperson</label>
-          <label><input type="checkbox" checked> Secretary</label>
-          <label><input type="checkbox" checked> Treasurer</label>
-          <label><input type="checkbox" checked> Kagawad, Health</label>
-          <label><input type="checkbox" checked> Kagawad, Education</label>
-          <label><input type="checkbox" checked> Kagawad, Sports</label>
-          <label><input type="checkbox" checked> Kagawad, Environment</label>
-          <label><input type="checkbox"> Kagawad, Livelihood</label>
+      <form class="admin-form" data-managed data-sec="record" novalidate>
+        <div class="fg"><label for="am-meeting">Meeting</label><select id="am-meeting"><option value="">Loading meetings…</option></select></div>
+        <div class="attend" id="attend" role="group" aria-label="Attendance"><span class="muted">Choose a meeting to record who attended.</span></div>
+        <div class="form-grid" style="margin-bottom:14px">
+          <div class="fg"><label for="at-name">Add an attendee</label><input id="at-name" placeholder="Full name"></div>
+          <div class="fg"><label for="at-pos">Position</label><select id="at-pos"><option>SK Kagawad</option><option>SK Chairperson</option><option>SK Secretary</option><option>SK Treasurer</option><option>Guest / Resident</option></select></div>
         </div>
+        <button class="btn ghost sm" type="button" id="at-add" style="margin-bottom:16px"><i data-lucide="user-plus"></i> Add to attendance</button>
         <div class="fg"><label for="am-notes">Meeting minutes</label><textarea id="am-notes" placeholder="Key discussions, motions, votes and decisions"></textarea></div>
+        <div class="form-grid">
+          <div class="fg"><label for="am-status">Minutes status</label><select id="am-status"><option>Not started</option><option>Draft</option><option>For Confirmation</option><option>Confirmed</option><option>Archived</option></select></div>
+          <div class="fg"><label for="am-held">&nbsp;</label><label class="consent" style="margin:0"><input type="checkbox" id="am-held"><span>This meeting has been held (mark as Completed)</span></label></div>
+        </div>
+        <label class="dropzone"><input type="file" id="am-files" multiple accept=".pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.txt"><i data-lucide="paperclip"></i><br><span>Attach minutes or the attendance sheet</span></label>
         <div class="btn-row">
           <button class="btn dark" type="submit"><i data-lucide="save"></i> Save attendance and minutes</button>
           <button class="btn ghost" type="button" id="all-present"><i data-lucide="check-check"></i> Mark all present</button>
@@ -100,13 +137,9 @@
     <section class="panel">
       <div class="panel-head"><h2><i data-lucide="clipboard-list"></i> Meeting history, attendance and minutes</h2></div>
       <div class="table-wrap">
-        <table data-actions="view,edit,download,delete">
-          <thead><tr><th>Title</th><th>Type</th><th>Date and time</th><th>Venue</th><th>Presiding</th><th>Attendance</th><th>Minutes</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Regular SK Meeting</strong></td><td>SK meeting</td><td>Nov 28, 2026 · 2:00 PM</td><td>Barangay Hall</td><td>E. Rivera</td><td>7 of 8</td><td><span class="badge ok">Recorded</span></td></tr>
-            <tr><td><strong>KK General Assembly</strong></td><td>KK assembly</td><td>Nov 14, 2026 · 9:00 AM</td><td>Covered Court</td><td>E. Rivera</td><td>212 present</td><td><span class="badge warn">Draft</span></td></tr>
-            <tr><td><strong>Special Meeting: Sports Fest</strong></td><td>Special meeting</td><td>Oct 30, 2026 · 4:00 PM</td><td>SK Office</td><td>E. Rivera</td><td>8 of 8</td><td><span class="badge ok">Recorded</span></td></tr>
-          </tbody>
+        <table data-tools="off">
+          <thead><tr><th>Title</th><th>Type</th><th>Date and time</th><th>Venue</th><th>Presiding</th><th>Attendance</th><th>Minutes</th><th class="act">Actions</th></tr></thead>
+          <tbody id="rows"><tr aria-hidden="true"><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td></tr><tr aria-hidden="true"><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td></tr><tr aria-hidden="true"><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td></tr><tr aria-hidden="true"><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td><td><span class="sec-bone" style="width:50%"></span></td><td><span class="sec-bone" style="width:60%"></span></td><td><span class="sec-bone" style="width:40%"></span></td><td><span class="sec-bone" style="width:55%"></span></td><td><span class="sec-bone" style="width:70%"></span></td></tr></tbody>
         </table>
       </div>
     </section>
@@ -116,26 +149,9 @@
 <div id="footer-placeholder"></div>
 </div>
 
-<script>
-  /* Agenda: add an item with Enter */
-  (function () {
-    const ag = document.getElementById("ag-in"), list = document.getElementById("agenda");
-    ag.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || !ag.value.trim()) return;
-      e.preventDefault();
-      const li = document.createElement("li");
-      li.innerHTML = '<i data-lucide="grip-vertical"></i><span></span><button type="button" class="icon-act danger" aria-label="Remove item"><i data-lucide="x"></i></button>';
-      li.querySelector("span").textContent = ag.value.trim();
-      li.querySelector("button").addEventListener("click", () => li.remove());
-      list.appendChild(li); ag.value = ""; window.lucide && lucide.createIcons();
-    });
-  })();
-</script>
-<script>
-  document.getElementById("all-present").addEventListener("click", () => document.querySelectorAll("#attend input").forEach((c) => { c.checked = true; }));
-</script>
 <script src="../Script/session.js"></script>
 <script src="../Script/notifications.js"></script>
+<script type="module" src="../Script/secretary.js"></script>
 <script type="module" src="../Script/admin-core.js"></script>
 </body>
 </html>
