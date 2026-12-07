@@ -1,226 +1,147 @@
-/* SK Project Monitor – Notification layer (Firebase Firestore, with a local fallback)
-   Shared by residents AND admins. Load AFTER session.js and BEFORE resident.js / admin-core.js (classic <script>, no type="module").
+/* SK Project Monitor – Notifications page (Script/notifications-page.js)
+   Reads the Notifications collection directly and shows each signed-in person ONLY their own:
+     • notices sent to their email            where to == <my email>
+     • notices for their role                 where role == admin | treasurer | secretary | resident
+   (these are exactly the two things the Firestore rules let a person read, so one role can never see another's notices)
+   Read / removed marks are kept per person in NotificationState/<email> (fields pageRead and pageHidden).
+   Load on every role's notifications.html:  <script type="module" src="../Script/notifications-page.js"></script>
+   The page needs <div id="nf-app"></div>. */
+import { auth, db } from "./firebase-config.js";
+import { collection, query, where, onSnapshot, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-   Every transaction calls one of these:
-     SKNotify.push(email, { text, icon, href, type, key })   notify one person (key = send-once tag)
-     SKNotify.push(SKNotify.ADMIN, { ... })                  notify ALL admins/staff
-     SKNotify.broadcast("resident", { ... })                 notify every resident (or "admin")
-   Reading / managing (bell, dropdown, Notifications page):
-     list, unread, markRead, markAll, remove, clear, onChange, bindHeader, ago
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const icons = () => window.lucide && window.lucide.createIcons();
+const safeHref = (h) => (typeof h === "string" && /^[A-Za-z0-9_\-./]+(\.html)?(#[A-Za-z0-9_-]+)?$/.test(h) && !/^(https?:|javascript:|\/\/)/i.test(h) ? h : "");
+const safeIcon = (i) => (/^[a-z0-9-]{2,40}$/.test(i || "") ? i : "bell");
+const TYPES = { general: "General", announcement: "Announcement", submission: "Submission", account: "Account", event: "Event", program: "Program", vote: "Vote" };
+const TONE = { announcement: "info", submission: "warn", account: "ok", event: "info", program: "info", vote: "plain", general: "plain" };
+const toMs = (a) => {                                  // "at" may be an ISO string, a number, a Date or a Firestore Timestamp
+  if (!a) return 0;
+  if (a.toMillis) return a.toMillis();
+  if (a.seconds) return a.seconds * 1000;
+  if (typeof a === "number") return a;
+  const t = Date.parse(a); return isNaN(t) ? 0 : t;
+};
+const ago = (ms) => {
+  if (!ms) return "";
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return "Just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " hr ago";
+  if (s < 7 * 86400) return Math.floor(s / 86400) + " day" + (s >= 2 * 86400 ? "s" : "") + " ago";
+  return new Date(ms).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+};
 
-   Firestore layout
-     Notifications/{id}        : { to: "<email>" | null, role: "admin" | "resident" | null, icon, text, href, type, at, by }
-                                  to = one person; role = everyone with that role. Items are never edited (only created).
-     NotificationState/{email} : { read: { <id>: true|false }, gone: { <id>: true } }     -> each person's own read/deleted marks
+if (!document.getElementById("nf-style")) {
+  const st = document.createElement("style"); st.id = "nf-style";
+  st.textContent = `
+.nf-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.nf-tools select{padding:8px 12px;border:1px solid #cfe0c8;border-radius:10px;background:#fff;font:inherit;font-size:.88rem}
+.nf-list{list-style:none;margin:0;padding:0}
+.nf-item{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-top:1px solid #e3ecd9}
+.nf-item:first-child{border-top:0}
+.nf-item.unread{background:#f4faea}
+.nf-ic{flex:none;width:38px;height:38px;border-radius:12px;background:#e4efe0;color:#225808;display:grid;place-items:center}
+.nf-ic svg{width:18px;height:18px}
+.nf-main{flex:1;min-width:0;color:inherit;text-decoration:none;display:block}
+.nf-main b{display:block;font-weight:600;line-height:1.4;word-break:break-word}
+.nf-item:not(.unread) .nf-main b{font-weight:500}
+.nf-meta{display:flex;gap:8px;align-items:center;margin-top:5px;font-size:.78rem;color:#56664a;flex-wrap:wrap}
+.nf-dot{width:9px;height:9px;border-radius:50%;background:#225808;flex:none;margin-top:6px}
+.nf-act{display:flex;gap:4px;flex:none}
+.nf-empty{padding:34px 18px;text-align:center;color:#56664a}
+.nf-empty svg{width:34px;height:34px;opacity:.5;margin-bottom:6px}
+.nf-foot{display:flex;justify-content:space-between;padding:12px 18px;border-top:1px solid #e3ecd9;font-size:.82rem;color:#56664a}`;
+  document.head.appendChild(st);
+}
 
-   Modes: "cloud" (signed in with Firebase), "local" (browser-only fallback if Firebase can't be reached),
-   "pending" (waiting for Firebase sign-in to resolve; writes are queued, reads are empty for a moment). */
-(function () {
-  "use strict";
-  const PFX = "sk_notifs:", BC = "sk_notifs_broadcast", ADMIN = "admin@skmonitor.ph";
-  const COL = "Notifications", STATE = "NotificationState", FB = "10.14.1";
-  const key = (e) => String(e || "").trim().toLowerCase();
-  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
-  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } };
-  const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const safe = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const MAX = 100;
-  const sessionUser = () => { const s = window.SKAuth && SKAuth.current(); return s ? { email: key(s.email), role: SKAuth.role() } : null; };
+(async function start() {
+  const mount = document.getElementById("nf-app");
+  if (!mount) return;
+  if (!window.SKAuth) { mount.innerHTML = `<p class="nf-empty">Script/session.js did not load, so your account could not be identified.</p>`; return; }
+  const role = await SKAuth.ready;
+  if (!role) return;
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) return;
+  const email = (user.email || "").toLowerCase();
+  const TITLE = { admin: "Admin notifications", treasurer: "Treasurer notifications", secretary: "Secretary notifications", resident: "My notifications" };
 
-  /* ---------- change events (same tab + other tabs/windows in local mode) ---------- */
-  const subs = [];
-  const emit = () => subs.forEach((f) => { try { f(); } catch (e) { /* ignore */ } });
-  window.addEventListener("storage", (e) => { if (mode === "local" && e.key && (e.key.indexOf(PFX) === 0 || e.key === BC)) emit(); });
+  mount.innerHTML = `
+    <section class="page-banner"><div><span class="tag"><i data-lucide="bell"></i> UPDATES</span><h1>${esc(TITLE[role] || "Notifications")}</h1>
+      <p>Alerts for your account and your role only. Newest first.</p></div></section>
+    <section class="panel">
+      <div class="panel-head"><h2><i data-lucide="inbox"></i> Inbox <span id="nf-count" class="badge plain" style="margin-left:8px">0</span></h2>
+        <div class="nf-tools"><select id="nf-filter" aria-label="Filter notifications"></select>
+          <button type="button" class="btn ghost" id="nf-readall"><i data-lucide="check-check"></i> Mark all as read</button></div></div>
+      <ul class="nf-list" id="nf-list"><li class="nf-empty">Loading notifications…</li></ul>
+      <div class="nf-foot"><span id="nf-foot-l"></span><span id="nf-foot-r"></span></div>
+    </section>`;
+  icons();
 
-  /* =====================================================================
-     LOCAL MODE (localStorage) – used only when Firebase is unavailable
-     ===================================================================== */
-  const box = (email) => { const b = read(PFX + key(email), null) || {}; b.items = b.items || []; b.bcRead = b.bcRead || {}; b.bcGone = b.bcGone || {}; return b; };
-  const lsave = (email, b) => { b.items = b.items.slice(0, MAX); write(PFX + key(email), b); emit(); };
-  const L = {
-    push(email, n) {
-      const b = box(email);
-      if (n.key && b.items.some((x) => x.key === n.key)) return null;
-      const item = { id: uid("n"), icon: n.icon || "bell", text: String(n.text), href: n.href || "", type: n.type || "general", at: n.at || new Date().toISOString(), read: false };
-      if (n.key) item.key = n.key;
-      b.items.unshift(item); lsave(email, b); return item;
-    },
-    broadcast(role, n) {
-      const all = read(BC, []);
-      if (n.key && all.some((x) => x.key === n.key)) return null;
-      const item = { id: uid("b"), role, icon: n.icon || "megaphone", text: String(n.text), href: n.href || "", type: n.type || "announcement", at: n.at || new Date().toISOString() };
-      if (n.key) item.key = n.key;
-      all.unshift(item); write(BC, all.slice(0, MAX)); emit(); return item;
-    },
-    list(email, role) {
-      const b = box(email);
-      const bc = read(BC, []).filter((x) => x.role === role && !b.bcGone[x.id]).map((x) => Object.assign({}, x, { read: !!b.bcRead[x.id], broadcast: true }));
-      return b.items.concat(bc).sort((a, c) => (a.at < c.at ? 1 : -1));
-    },
-    markRead(email, id, v) {
-      const b = box(email);
-      if (id[0] === "b") { if (v) b.bcRead[id] = true; else delete b.bcRead[id]; }
-      else { const n = b.items.find((x) => x.id === id); if (n) n.read = v; }
-      lsave(email, b);
-    },
-    markAll(email, role) { const b = box(email); b.items.forEach((n) => (n.read = true)); read(BC, []).filter((x) => x.role === role).forEach((x) => (b.bcRead[x.id] = true)); lsave(email, b); },
-    remove(email, id) { const b = box(email); if (id[0] === "b") b.bcGone[id] = true; else b.items = b.items.filter((x) => x.id !== id); lsave(email, b); },
-    clear(email, role) { const b = box(email); b.items = []; read(BC, []).filter((x) => x.role === role).forEach((x) => (b.bcGone[x.id] = true)); lsave(email, b); }
+  /* ---------- live data: only what the rules allow this person to read ---------- */
+  const src = { mine: new Map(), role: new Map() };
+  let marks = { pageRead: {}, pageHidden: {} }, loaded = { mine: false, role: false }, failed = "";
+  const col = collection(db, "Notifications");
+  const listen = (key, qy) => onSnapshot(qy, (snap) => {
+    src[key] = new Map(snap.docs.map((d) => [d.id, d.data()])); loaded[key] = true; draw();
+  }, (err) => { loaded[key] = true; failed = err && err.code === "permission-denied" ? "Your account isn't allowed to read these notifications (check the Firestore rules)." : "Couldn't load notifications. Check your connection and refresh."; console.warn("[notifications]", key, err && err.code || err); draw(); });
+  listen("mine", query(col, where("to", "==", email)));
+  listen("role", query(col, where("role", "==", role)));
+  onSnapshot(doc(db, "NotificationState", email), (s) => { const d = s.exists() ? s.data() : {}; marks = { pageRead: d.pageRead || {}, pageHidden: d.pageHidden || {} }; draw(); }, () => {});
+
+  const saveMarks = (patch) => setDoc(doc(db, "NotificationState", email), patch, { merge: true }).catch((e) => console.warn("[notifications] could not save:", e && e.code || e));
+  const all = () => {
+    const m = new Map([...src.role, ...src.mine]);
+    return Array.from(m, ([id, d]) => ({ id, ...d, ms: toMs(d.at) })).filter((n) => !marks.pageHidden[n.id]).sort((a, b) => b.ms - a.ms).slice(0, 150);
   };
 
-  /* =====================================================================
-     CLOUD MODE (Firestore) – live listeners keep an in-memory cache, so list()/unread() stay synchronous
-     ===================================================================== */
-  let mode = "pending", cu = null, F = null, DB = null;
-  let cache = [], direct = [], roleItems = [], st = { read: {}, gone: {} };
-  const unsubs = [], pend = [];
-
-  const rebuild = () => {
-    const seen = {};
-    cache = direct.concat(roleItems).filter((x) => (seen[x.id] ? false : (seen[x.id] = true)) && !st.gone[safe(x.id)])
-      .map((x) => Object.assign({}, x, { read: !!st.read[safe(x.id)], broadcast: !x.to }))
-      .sort((a, c) => (a.at < c.at ? 1 : -1)).slice(0, MAX);
-    emit();
-  };
-  const stateRef = () => F.doc(DB, STATE, cu.email);
-  const setState = (patch) => F.setDoc(stateRef(), patch, { merge: true }).catch((e) => console.warn("[SKNotify] state write failed:", e && e.code || e));
-
-  const C = {
-    push(to, n) {
-      const toAdmins = key(to) === key(ADMIN);
-      const data = { to: toAdmins ? null : key(to), role: toAdmins ? "admin" : null, icon: n.icon || "bell", text: String(n.text).slice(0, 380), href: n.href || "", type: n.type || "general", at: n.at || new Date().toISOString(), by: cu.email };
-      const ref = n.key ? F.doc(DB, COL, safe((toAdmins ? "admin" : key(to)) + "__" + n.key)) : F.doc(F.collection(DB, COL));
-      // a send-once key that already exists is rejected by the rules (create-only): that is the intended "already sent"
-      return F.setDoc(ref, data).catch((e) => { if (!(n.key && e && e.code === "permission-denied")) console.warn("[SKNotify] could not send notification:", e && e.code || e); });
-    },
-    broadcast(role, n) {
-      const data = { to: null, role, icon: n.icon || "megaphone", text: String(n.text).slice(0, 380), href: n.href || "", type: n.type || "announcement", at: n.at || new Date().toISOString(), by: cu.email };
-      const ref = n.key ? F.doc(DB, COL, safe("bc-" + role + "__" + n.key)) : F.doc(F.collection(DB, COL));
-      return F.setDoc(ref, data).catch((e) => { if (!(n.key && e && e.code === "permission-denied")) console.warn("[SKNotify] could not broadcast:", e && e.code || e); });
-    },
-    markRead(id, v) { st.read[safe(id)] = v; rebuild(); setState({ read: { [safe(id)]: v } }); },
-    markAll() { const p = {}; cache.forEach((n) => { p[safe(n.id)] = true; st.read[safe(n.id)] = true; }); rebuild(); setState({ read: p }); },
-    remove(id) { st.gone[safe(id)] = true; rebuild(); setState({ gone: { [safe(id)]: true } }); },
-    clear() { const p = {}; cache.forEach((n) => { p[safe(n.id)] = true; st.gone[safe(n.id)] = true; }); rebuild(); setState({ gone: p }); }
-  };
-
-  function toLocal(reason) {
-    if (mode === "local") return;
-    if (reason) console.warn("[SKNotify] Firestore unavailable, using browser-only notifications:", reason);
-    unsubs.splice(0).forEach((u) => { try { u(); } catch (e) { /* ignore */ } });
-    mode = "local"; flush(); emit();
-  }
-  function flush() { pend.splice(0).forEach((fn) => { try { fn(); } catch (e) { /* ignore */ } }); }
-
-  /* Start live sync for a signed-in Firebase user. `f` is the firebase-firestore module, `db` the Firestore instance. */
-  function startCloud(f, db, user) {
-    F = f; DB = db; cu = { email: key(user.email), role: SKAuth.role(), uid: user.uid };
-    const col = f.collection(db, COL), fail = (e) => toLocal(e && e.code || e);
-    const docs = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-    unsubs.push(f.onSnapshot(f.query(col, f.where("to", "==", cu.email)), (s) => { direct = docs(s); rebuild(); }, fail));
-    unsubs.push(f.onSnapshot(f.query(col, f.where("role", "==", cu.role)), (s) => { roleItems = docs(s); rebuild(); }, fail));
-    unsubs.push(f.onSnapshot(stateRef(), (s) => { const d = s.exists() ? s.data() : {}; st = { read: d.read || {}, gone: d.gone || {} }; rebuild(); }, fail));
-    mode = "cloud"; flush(); emit();
+  /* ---------- draw ---------- */
+  const sel = $("#nf-filter"), list = $("#nf-list");
+  let filter = "all";
+  function draw() {
+    const rows = all(), unread = rows.filter((n) => !marks.pageRead[n.id]);
+    $$("[data-unread]").forEach((el) => { el.textContent = unread.length; });     // header bell and sidebar counters on this page
+    const types = [...new Set(rows.map((n) => n.type || "general"))];
+    sel.innerHTML = `<option value="all">All (${rows.length})</option><option value="unread">Unread (${unread.length})</option>` + types.map((t) => `<option value="${esc(t)}">${esc(TYPES[t] || t)}</option>`).join("");
+    if (![...sel.options].some((o) => o.value === filter)) filter = "all";
+    sel.value = filter;
+    const shown = rows.filter((n) => filter === "all" || (filter === "unread" ? !marks.pageRead[n.id] : (n.type || "general") === filter));
+    $("#nf-count").textContent = unread.length + " unread";
+    $("#nf-readall").disabled = !unread.length;
+    if (!loaded.mine || !loaded.role) list.innerHTML = `<li class="nf-empty">Loading notifications…</li>`;
+    else if (failed && !rows.length) list.innerHTML = `<li class="nf-empty"><i data-lucide="cloud-off"></i><div>${esc(failed)}</div></li>`;
+    else list.innerHTML = shown.length ? shown.map((n) => {
+      const isNew = !marks.pageRead[n.id], href = safeHref(n.href), t = n.type || "general";
+      const body = `<b>${esc(n.text)}</b><span class="nf-meta"><span class="badge ${TONE[t] || "plain"}">${esc(TYPES[t] || t)}</span><span title="${n.ms ? esc(new Date(n.ms).toLocaleString("en-PH")) : ""}">${esc(ago(n.ms))}</span></span>`;
+      return `<li class="nf-item${isNew ? " unread" : ""}" data-id="${esc(n.id)}"><span class="nf-ic"><i data-lucide="${safeIcon(n.icon)}"></i></span>` +
+        (href ? `<a class="nf-main" href="${esc(href)}" data-open>${body}</a>` : `<span class="nf-main">${body}</span>`) +
+        `<span class="nf-act">${isNew ? `<button type="button" class="icon-act" data-read title="Mark as read" aria-label="Mark as read"><i data-lucide="check"></i></button>` : ""}<button type="button" class="icon-act danger" data-hide title="Remove from my list" aria-label="Remove from my list"><i data-lucide="x"></i></button></span></li>`;
+    }).join("") : `<li class="nf-empty"><i data-lucide="bell-off"></i><div>${filter === "all" ? "You have no notifications yet." : "Nothing matches this filter."}</div></li>`;
+    $("#nf-foot-l").textContent = loaded.mine && loaded.role ? `Showing ${shown.length} of ${rows.length}` : "";
+    $("#nf-foot-r").textContent = role === "resident" ? "Sent to you and to all residents" : `Sent to you and to the ${role} role`;
+    icons();
   }
 
-  function init() {
-    if (!window.SKAuth || !SKAuth.current()) { mode = "local"; return; }
-    let done = false;
-    const timer = setTimeout(() => { if (!done) { done = true; toLocal("sign-in did not resolve in time"); } }, 15000);
-    (SKAuth.ready || Promise.resolve(SKAuth.role())).then((role) => {   // wait until the role has been read from Firestore
-      if (!role) { if (!done) { done = true; clearTimeout(timer); toLocal("role not confirmed"); } return; }
-      connect();
-    });
-    function connect() { Promise.all([import("./firebase-config.js"), import("https://www.gstatic.com/firebasejs/" + FB + "/firebase-auth.js"), import("https://www.gstatic.com/firebasejs/" + FB + "/firebase-firestore.js")])
-      .then(([cfg, a, f]) => a.onAuthStateChanged(cfg.auth, (user) => {
-        if (done || !user) return;
-        done = true; clearTimeout(timer);
-        try { startCloud(f, f.getFirestore(cfg.auth.app), user); } catch (e) { toLocal(e); }
-      }))
-      .catch((e) => { if (!done) { done = true; clearTimeout(timer); toLocal(e); } }); }
-  }
-
-  /* =====================================================================
-     Public API
-     ===================================================================== */
-  const route = (localFn, cloudFn) => { const go = () => (mode === "cloud" ? cloudFn() : localFn()); if (mode === "pending") pend.push(go); else return go(); return null; };
-  const SKNotify = {
-    ADMIN,
-    mode: () => mode,
-    push(email, n) { if (!email || !n || !n.text) return null; return route(() => (key(email) === key(ADMIN) ? L.broadcast("admin", n) : L.push(email, n)), () => C.push(email, n)); },
-    broadcast(role, n) { if (!role || !n || !n.text) return null; return route(() => L.broadcast(role, n), () => C.broadcast(role, n)); },
-    list(email, role) { return mode === "cloud" ? cache : mode === "local" ? L.list(email, role) : []; },
-    unread: (email, role) => SKNotify.list(email, role).filter((n) => !n.read).length,
-    markRead(email, id, isRead) { const v = isRead !== false; route(() => L.markRead(email, id, v), () => C.markRead(id, v)); },
-    markAll(email, role) { route(() => L.markAll(email, role), () => C.markAll()); },
-    remove(email, id) { route(() => L.remove(email, id), () => C.remove(id)); },
-    clear(email, role) { route(() => L.clear(email, role), () => C.clear()); },
-
-    /* One-time move of the old per-resident notifications (kept inside sk_resident:<email>) into the inbox. */
-    importLegacy(email, arr) {
-      if (!arr || !arr.length) return;
-      route(() => {
-        const b = box(email);
-        arr.slice().reverse().forEach((n) => b.items.unshift({ id: uid("n"), icon: n.icon || "bell", text: n.text, href: n.href || "", type: n.type || "general", at: (n.date || new Date().toISOString().slice(0, 10)) + "T08:00:00", read: !!n.read }));
-        b.items.sort((a, c) => (a.at < c.at ? 1 : -1)); lsave(email, b);
-      }, () => arr.forEach((n, i) => {
-        const k = "legacy-" + (n.id || i), id = safe(cu.email + "__" + k);
-        C.push(cu.email, { key: k, icon: n.icon, text: n.text, href: n.href, type: n.type, at: (n.date || new Date().toISOString().slice(0, 10)) + "T08:00:00" });
-        if (n.read) setState({ read: { [id]: true } });
-      }));
-    },
-
-    /* Run fn({ F, DB, user }) once Firestore is connected (waits while sign-in resolves; never runs in local mode).
-       Used by other modules to save their own records (e.g. resident submissions) next to the notification. */
-    cloudReady(fn) { const go = () => { if (mode === "cloud") fn({ F, DB, user: cu }); }; if (mode === "pending") pend.push(go); else go(); },
-
-    onChange(fn) { subs.push(fn); },
-
-    ago(iso) {
-      const t = new Date(iso); if (isNaN(t)) return "";
-      const s = Math.round((Date.now() - t.getTime()) / 1000);
-      if (s < 60) return "Just now";
-      if (s < 3600) return Math.floor(s / 60) + " min ago";
-      if (s < 86400) return Math.floor(s / 3600) + " hr ago";
-      if (s < 172800) return "Yesterday";
-      if (s < 604800) return Math.floor(s / 86400) + " days ago";
-      return t.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
-    },
-
-    /* Fill the bell badge and the header dropdown for whoever is signed in (admin or resident). */
-    bindHeader() {
-      const me = cu || sessionUser(); if (!me || !me.role) return;
-      const list = SKNotify.list(me.email, me.role), u = list.filter((n) => !n.read).length;
-      document.querySelectorAll("[data-unread]").forEach((n) => { n.textContent = u > 99 ? "99+" : u; n.style.display = u ? "" : "none"; });
-      const host = document.getElementById({ admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list" }[me.role] || "res-notif-list");
-      if (host) {
-        host.innerHTML = list.slice(0, 4).map((n) => `<a class="dd-item" href="${esc(n.href || "#")}"${n.read ? "" : ' style="font-weight:600"'}><span class="ic"><i data-lucide="${esc(n.icon)}"></i></span><span><b>${esc(n.text)}</b><small>${esc(SKNotify.ago(n.at))}</small></span></a>`).join("") || `<div class="dd-item">No notifications yet.</div>`;
-        if (window.lucide) window.lucide.createIcons();
-      }
-    },
-
-    _startCloud: startCloud   // exposed for testing
-  };
-  window.SKNotify = SKNotify;
-
-  /* ---------- Demo seed for the admin inbox (local mode only, once) ---------- */
-  function seedLocalAdmin() {
-    if (read("sk_notifs_seeded_admin", false) || mode !== "local") return;
-    const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString(); };
-    L.broadcast("admin", { key: "seed-1", icon: "message-square", text: "New suggestion from Jessa Marie Flores", href: "feedback-management.html", type: "submission", at: d(5) });
-    L.broadcast("admin", { key: "seed-2", icon: "file-clock", text: "2027 CBYDP draft awaiting review", href: "documentation.html", type: "general", at: d(7) });
-    write("sk_notifs_seeded_admin", true);
-  }
-  SKNotify.onChange(() => SKNotify.bindHeader());
-  SKNotify.onChange(seedLocalAdmin);
-
-  /* ---------- Keep the header live ---------- */
-  const refresh = () => SKNotify.bindHeader();
-  document.addEventListener("sk:ready", refresh);
-  document.addEventListener("DOMContentLoaded", refresh);
-  new MutationObserver((ms) => { if (ms.some((m) => Array.from(m.addedNodes).some((n) => n.nodeType === 1 && (n.id === "notif-panel" || (n.querySelector && n.querySelector("#res-notif-list, #adm-notif-list, [data-unread]")))))) refresh(); })
-    .observe(document.documentElement, { childList: true, subtree: true });
-
-  init();
+  /* ---------- actions ---------- */
+  sel.addEventListener("change", () => { filter = sel.value; draw(); });
+  $("#nf-readall").addEventListener("click", () => {
+    const patch = {}; all().forEach((n) => { if (!marks.pageRead[n.id]) patch[n.id] = true; });
+    marks.pageRead = Object.assign({}, marks.pageRead, patch); draw(); saveMarks({ pageRead: patch });
+  });
+  list.addEventListener("click", async (e) => {
+    const li = e.target.closest(".nf-item"); if (!li) return;
+    const id = li.dataset.id;
+    if (e.target.closest("[data-read]")) { marks.pageRead[id] = true; draw(); saveMarks({ pageRead: { [id]: true } }); return; }
+    if (e.target.closest("[data-hide]")) {
+      let ok = true;
+      if (window.Swal) { const r = await Swal.fire({ icon: "question", title: "Remove this notification?", text: "It will disappear from your list only.", showCancelButton: true, confirmButtonText: "Remove", confirmButtonColor: "#225808", heightAuto: false }); ok = r.isConfirmed; }
+      if (ok) { marks.pageHidden[id] = true; draw(); saveMarks({ pageHidden: { [id]: true } }); }
+      return;
+    }
+    const a = e.target.closest("[data-open]");
+    if (a) { e.preventDefault(); marks.pageRead[id] = true; await Promise.race([saveMarks({ pageRead: { [id]: true } }), new Promise((r) => setTimeout(r, 1500))]); location.href = a.getAttribute("href"); }
+  });
 })();
