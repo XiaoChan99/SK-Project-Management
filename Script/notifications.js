@@ -123,23 +123,58 @@
 
   /* ---------- header bell, dropdown list and sidebar counters ---------- */
   const LISTS = { admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list" };   // the resident list is drawn by resident.js
+  if (!document.getElementById("nfh-style")) {
+    const st = document.createElement("style"); st.id = "nfh-style";
+    st.textContent = `
+#adm-notif-list,#tre-notif-list,#sec-notif-list{max-height:min(62vh,430px);overflow-y:auto}
+.nfh-item{display:flex;gap:10px;align-items:flex-start;width:100%;margin:0;padding:11px 14px;border:0;border-top:1px solid #e3ecd9;border-radius:0;background:transparent;text-align:left;cursor:pointer;font:inherit;color:inherit;box-shadow:none}
+.nfh-item:hover{background:#eef6e3}
+.nfh-item.unread{background:#f4faea}
+.nfh-ic{flex:none;width:32px;height:32px;border-radius:10px;background:#e4efe0;color:#225808;display:grid;place-items:center}
+.nfh-ic svg{width:16px;height:16px}
+.nfh-tx{min-width:0;flex:1}
+.nfh-tx b{display:block;font-weight:500;font-size:.85rem;line-height:1.35;word-break:break-word}
+.nfh-item.unread .nfh-tx b{font-weight:700}
+.nfh-tx small{display:block;margin-top:3px;color:#56664a;font-size:.73rem}
+.nfh-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#225808;margin-top:6px}
+.nfh-empty{padding:20px 14px;text-align:center;color:#56664a;font-size:.86rem}
+.nfh-all{display:block;width:100%;padding:10px 14px;border:0;border-top:1px solid #e3ecd9;background:transparent;color:#225808;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;text-align:center}
+.nfh-all:hover{background:#eef6e3}`;
+    document.head.appendChild(st);
+  }
+  let lastLabel = "0", watched = new WeakSet();
+  const paintCounters = (label) => {
+    lastLabel = label;
+    document.querySelectorAll("[data-unread]").forEach((el) => {
+      if (el.textContent !== label) el.textContent = label;
+      el.removeAttribute("hidden"); el.title = label + " unread";
+      if (!watched.has(el)) {                       // if some other script writes a different number into the counter, put ours back
+        watched.add(el);
+        new MutationObserver(() => { if (el.textContent !== lastLabel) el.textContent = lastLabel; }).observe(el, { childList: true, characterData: true, subtree: true });
+      }
+    });
+  };
+  let lastLog = "";
   function render() {
     if (!bound) return;
     const rows = ctx ? items() : [], un = rows.filter((n) => !n.read).length;
-    document.querySelectorAll("[data-unread]").forEach((el) => { el.textContent = un > 99 ? "99+" : String(un); });
+    paintCounters(un > 99 ? "99+" : String(un));
+    const sig = un + "/" + rows.length; if (ctx && sig !== lastLog) { lastLog = sig; console.info(`[SKNotify] ${ctx.role}: ${un} unread of ${rows.length} notices`); }
     const box = ctx && document.getElementById(LISTS[ctx.role]);
     if (!box) return;
-    box.innerHTML = rows.length ? rows.slice(0, 6).map((n) =>
-      `<div class="n-row"><button type="button" class="n-item ${n.read ? "" : "unread"}" data-nid="${esc(n.id)}" data-href="${esc(safeHref(n.href))}"><span class="ic"><i data-lucide="${safeIcon(n.icon)}"></i></span><span><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></span></button></div>`).join("")
-      : `<p class="mini" style="padding:16px;text-align:center">You're all caught up.</p>`;
+    box.innerHTML = rows.length
+      ? rows.slice(0, 6).map((n) => `<button type="button" class="nfh-item ${n.read ? "" : "unread"}" data-nid="${esc(n.id)}" data-href="${esc(safeHref(n.href))}"><span class="nfh-ic"><i data-lucide="${safeIcon(n.icon)}"></i></span><span class="nfh-tx"><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></span>${n.read ? "" : '<span class="nfh-dot"></span>'}</button>`).join("") +
+        (un ? `<button type="button" class="nfh-all" data-readall>Mark all as read</button>` : "")
+      : `<div class="nfh-empty">You're all caught up.</div>`;
     if (window.lucide) window.lucide.createIcons();
   }
+  N.debug = () => ({ role: ctx && ctx.role, email: ctx && ctx.user.email, total: ctx ? items().length : 0, unread: ctx ? N.unread() : 0, readMarks: Object.keys(store.read).length, hidden: Object.keys(store.hidden).length });
   N.bindHeader = () => {
     bound = true;
-    const box = ctx && document.getElementById(LISTS[ctx.role]);
     document.querySelectorAll("#adm-notif-list,#tre-notif-list,#sec-notif-list").forEach((b) => {
       if (b.__nfBound) return; b.__nfBound = true;
       b.addEventListener("click", (e) => {
+        if (e.target.closest("[data-readall]")) { N.markAll(ctx && ctx.user.email, ctx && ctx.role); return; }
         const it = e.target.closest("[data-nid]"); if (!it) return;
         N.markRead(ctx && ctx.user.email, it.dataset.nid, true);
         if (it.dataset.href) location.href = it.dataset.href;
