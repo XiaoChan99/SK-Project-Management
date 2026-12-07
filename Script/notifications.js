@@ -122,7 +122,8 @@
   N.broadcast = (role, item) => { if (role) send(role, null, role, item); };
 
   /* ---------- header bell, dropdown list and sidebar counters ---------- */
-  const LISTS = { admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list" };   // the resident list is drawn by resident.js
+  const LISTS = { admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list", resident: "res-notif-list" };   // resident.js may draw its own list; ours only fills it when it is empty
+  const BOXES = "#adm-notif-list,#tre-notif-list,#sec-notif-list,#res-notif-list";
   if (!document.getElementById("nfh-style")) {
     const st = document.createElement("style"); st.id = "nfh-style";
     st.textContent = `
@@ -162,6 +163,7 @@
     const sig = un + "/" + rows.length; if (ctx && sig !== lastLog) { lastLog = sig; console.info(`[SKNotify] ${ctx.role}: ${un} unread of ${rows.length} notices`); }
     const box = ctx && document.getElementById(LISTS[ctx.role]);
     if (!box) return;
+    if (ctx.role === "resident" && box.innerHTML.trim()) return;   // resident.js already drew it
     box.innerHTML = rows.length
       ? rows.slice(0, 6).map((n) => `<button type="button" class="nfh-item ${n.read ? "" : "unread"}" data-nid="${esc(n.id)}" data-href="${esc(safeHref(n.href))}"><span class="nfh-ic"><i data-lucide="${safeIcon(n.icon)}"></i></span><span class="nfh-tx"><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></span>${n.read ? "" : '<span class="nfh-dot"></span>'}</button>`).join("") +
         (un ? `<button type="button" class="nfh-all" data-readall>Mark all as read</button>` : "")
@@ -171,7 +173,7 @@
   N.debug = () => ({ role: ctx && ctx.role, email: ctx && ctx.user.email, total: ctx ? items().length : 0, unread: ctx ? N.unread() : 0, readMarks: Object.keys(store.read).length, hidden: Object.keys(store.hidden).length });
   N.bindHeader = () => {
     bound = true;
-    document.querySelectorAll("#adm-notif-list,#tre-notif-list,#sec-notif-list").forEach((b) => {
+    document.querySelectorAll(BOXES).forEach((b) => {
       if (b.__nfBound) return; b.__nfBound = true;
       b.addEventListener("click", (e) => {
         if (e.target.closest("[data-readall]")) { N.markAll(ctx && ctx.user.email, ctx && ctx.role); return; }
@@ -204,6 +206,23 @@
         emit();
       });
     } catch (e) { console.error("[SKNotify] could not start - check that Script/firebase-config.js exists:", e); }
+  })();
+
+  /* ---------- self-binding ----------
+     Pages that load this file themselves (like notifications.html) never get a bindHeader() call from admin-core.js, and the header and
+     sidebar are injected after this script runs. So watch for them for a few seconds and connect (or repair) the bell, the dropdown and
+     the counters on our own. It is safe to do this on every page: bindHeader() can be called any number of times. */
+  (function autoBind() {
+    const SEL = "[data-unread]," + BOXES;
+    const needsWork = () => {
+      if (!document.querySelector(SEL)) return false;           // header/sidebar not on the page yet
+      if (!bound) return true;
+      const boxes = Array.from(document.querySelectorAll(BOXES));
+      if (boxes.some((b) => !b.__nfBound || (ctx && !b.innerHTML.trim()))) return true;
+      return Array.from(document.querySelectorAll("[data-unread]")).some((c) => c.textContent !== lastLabel);
+    };
+    let ticks = 0;
+    const iv = setInterval(() => { if (needsWork()) N.bindHeader(); if (++ticks > 60) clearInterval(iv); }, 350);   // about 20 seconds
   })();
 
   window.SKNotify = N;
