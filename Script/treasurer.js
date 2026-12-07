@@ -47,6 +47,7 @@ const fail = (e) => say("error", "Could not save", friendly(e));
 
 /* Tell every admin about a treasury transaction (goes to the Notifications collection). */
 function tell(text, icon, href) {
+  return;   // Script/activity-notifier.js now notifies the admins from the live Firestore data (every add / update / delete), so this would double up.
   const N = window.SKNotify; if (!N) return;
   const me = (window.SKAuth && SKAuth.current()) || {};
   N.push(N.ADMIN, { icon, type: "general", href: href || "reports-analytics.html", text: `${me.name || "The SK Treasurer"}: ${text}` });

@@ -1,6 +1,7 @@
 /* SK Project Monitor – Admin area (Firebase Firestore + SweetAlert2)
    Load as: <script type="module" src="../Script/admin-core.js"> after session.js and the SweetAlert2 script. */
-import { auth } from "./firebase-config.js";
+import { auth, db } from "./firebase-config.js";
+import { doc as fsDoc, onSnapshot as fsOnSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { SKStore, SKDoc, friendly, createStaffAccount } from "./admin-store.js";
 
 /* ===== Notifications (Script/notifications.js is loaded here if the page didn't already include it) =====
@@ -38,6 +39,25 @@ const SKAlert = {
   }
 };
 window.SKAlert = SKAlert;
+
+/* ===== Profile-photo styles (injected once so admin.css needs no change) ===== */
+if (!document.getElementById("pf-style")) {
+  const st = document.createElement("style");
+  st.id = "pf-style";
+  st.textContent = `
+.pf-av{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#e4efe0 center/cover no-repeat;color:#225808;font:700 13px/1 system-ui,sans-serif;overflow:hidden}
+.pf-av.lg{width:84px;height:84px;font-size:26px;border:2px solid #cfe0c8}
+.pf-av svg{width:34px;height:34px;opacity:.55}
+.pf-name{display:flex;align-items:center;gap:10px}
+.pf-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.pf-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pf-ctl .btn{padding:8px 14px;font-size:13px;cursor:pointer}
+.pf-ctl small{flex-basis:100%}
+.pf-ctl [hidden]{display:none!important}
+.pf-img{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block}
+.avatar.has-photo{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;color:transparent!important;font-size:0!important}`;
+  document.head.appendChild(st);
+}
 window.showToast = (m) => SKAlert.toast(m);
 
 /* ===== Table CRUD engine (Projects, Monitoring, Budget, Announcements, Documents, Feedback, Users) =====
@@ -68,11 +88,39 @@ window.showToast = (m) => SKAlert.toast(m);
   };
   function iso(p) { return p.y + "-" + String(p.m + 1).padStart(2, "0") + "-" + String(p.d).padStart(2, "0"); }
 
+  /* ---------- Profile photo helpers (stored in Firestore as a small data-URL, no Firebase Storage needed) ---------- */
+  const safePhoto = (u) => (typeof u === "string" && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) || /^https:\/\/[^\s'"()<>]+$/.test(u)) ? u : "");
+  const initialsOf = (s) => String(s || "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase() || "SK";
+  const avatarHtml = (r) => { const u = safePhoto(r.photoURL); return u ? `<span class="pf-av" style="background-image:url('${u}')"></span>` : `<span class="pf-av">${esc(initialsOf(r.name || r.email))}</span>`; };
+  function toAvatar(file) {                    // crops to a centred square, 256x256 JPEG (about 15-30 KB)
+    return new Promise((resolve, reject) => {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error("Please choose a JPG, PNG or WebP image."));
+      if (file.size > 5 * 1024 * 1024) return reject(new Error("That image is over 5 MB. Please choose a smaller one."));
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const size = 256, c = document.createElement("canvas"); c.width = c.height = size;
+        const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2, g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, size, size); g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file doesn't look like a valid image.")); };
+      img.src = url;
+    });
+  }
+
   /* ---------- Field → HTML ---------- */
   let fid = 0;
   function fieldHtml(f, row) {
     const id = "cf" + ++fid, v = row ? row[f.name] : f.default;
     const val = v == null ? "" : (f.format && row ? f.format(v) : v), req = f.req ? " required" : "", full = f.full ? " full" : "", ro = f.readonly || (f.lockOnEdit && row);
+    if (f.type === "photo") {
+      const u = safePhoto(val);
+      return `<div class="fg full"><label for="${id}">${esc(f.label)}</label><div class="pf-row"><span class="pf-av lg" data-pf-preview${u ? ` style="background-image:url('${u}')"` : ""}>${u ? "" : '<i data-lucide="user-round"></i>'}</span>` +
+        `<div class="pf-ctl"><input type="hidden" name="${f.name}" value="${esc(u)}" data-pf-value><input type="file" id="${id}" accept="image/jpeg,image/png,image/webp" data-pf-file hidden>` +
+        `<label for="${id}" class="btn ghost"><i data-lucide="upload"></i> <span data-pf-label>${u ? "Change photo" : "Upload photo"}</span></label>` +
+        `<button type="button" class="btn ghost" data-pf-remove${u ? "" : " hidden"}><i data-lucide="trash-2"></i> Remove</button>` +
+        `${f.hint ? `<small>${esc(f.hint)}</small>` : ""}</div></div></div>`;
+    }
     let ctl;
     if (f.type === "select") {
       const opts = typeof f.opts === "function" ? f.opts(row) : f.opts;
@@ -178,7 +226,7 @@ window.showToast = (m) => SKAlert.toast(m);
         SKAlert.success(row ? "Changes saved" : "Added successfully", typeof res === "string" ? res : `\u201C${name}\u201D was ${row ? "updated" : "added"}.`);
       });
       if (!dlg.open) dlg.showModal(); icons();
-      const first = $("input:not([readonly]), select:not([disabled]), textarea:not([readonly])", dlg); if (first) first.focus();
+      const first = $('input:not([readonly]):not([type="hidden"]):not([type="file"]), select:not([disabled]), textarea:not([readonly])', dlg); if (first) first.focus();
     }
 
     function openView(row) {
@@ -190,6 +238,21 @@ window.showToast = (m) => SKAlert.toast(m);
       if (!dlg.open) dlg.showModal(); icons();
     }
     dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (!b) return; const r = rows.find((x) => x.id === b.dataset.edit); if (r) openForm(r); });
+
+    /* profile photo: choose / replace / remove (works on the add and edit forms) */
+    const pfSet = (box, url) => {
+      const prev = $("[data-pf-preview]", box), val = $("[data-pf-value]", box), rm = $("[data-pf-remove]", box), lbl = $("[data-pf-label]", box);
+      val.value = url;
+      if (url) { prev.style.backgroundImage = `url('${url}')`; prev.innerHTML = ""; } else { prev.style.backgroundImage = ""; prev.innerHTML = '<i data-lucide="user-round"></i>'; icons(); }
+      rm.hidden = !url; if (lbl) lbl.textContent = url ? "Change photo" : "Upload photo";
+    };
+    dlg.addEventListener("change", async (e) => {
+      const inp = e.target.closest("[data-pf-file]"); if (!inp || !inp.files[0]) return;
+      const box = inp.closest(".fg"), file = inp.files[0]; inp.value = "";
+      try { pfSet(box, await toAvatar(file)); }
+      catch (ex) { await overDialog(() => SKAlert.error(ex.message, "Check your photo")); }
+    });
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-pf-remove]"); if (b) pfSet(b.closest(".fg"), ""); });
 
     table.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-crud-act]"); if (!b) return;
@@ -215,7 +278,7 @@ window.showToast = (m) => SKAlert.toast(m);
     if (cfg.newHash && location.hash === cfg.newHash) openForm(null);
   }
 
-  window.SKCrud = { init, fmt, esc };
+  window.SKCrud = { init, fmt, esc, safePhoto, avatarHtml };
 })();
 
 /* SK Project Monitor – CRUD setup for Project Management, Project Monitoring and Budget Management.
@@ -223,7 +286,7 @@ window.showToast = (m) => SKAlert.toast(m);
 (function () {
   "use strict";
   if (!window.SKCrud) return;
-  const { init, fmt, esc } = SKCrud;
+  const { init, fmt, esc, safePhoto, avatarHtml } = SKCrud;
   const $ = (id) => document.getElementById(id);
   const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   const sum = (rows, k) => rows.reduce((s, r) => s + (+r[k] || 0), 0);
@@ -345,9 +408,7 @@ window.showToast = (m) => SKAlert.toast(m);
     ],
     search: (r) => [r.name, r.status, r.notes].join(" "),
     after({ action, data, before }) {
-      const nm = (data && data.name) || (before && before.name) || "a budget line";
-      notify((N) => N.broadcast("treasurer", { key: "bud-admin-" + action + "-" + sk(nm) + "-" + Date.now().toString(36), icon: "wallet", type: "general", href: "budget-management.html",
-        text: action === "delete" ? `Admin removed the budget line “${nm}”.` : action === "create" ? `Admin added a budget line: ${nm}.` : `Admin updated the budget line “${nm}”.` }));
+      /* The treasurer is told about admin budget changes by Script/activity-notifier.js (live Firestore watcher). */
       if (action === "delete" || !data || !(data.allocated > 0)) return;
       const p = (data.utilized / data.allocated) * 100;
       if (p >= 90) notify((N) => N.push(N.ADMIN, { key: "bud-" + sk(data.name) + "-" + (p >= 100 ? "full" : "90"), icon: "wallet", type: "general", href: "budget-management.html", text: `Budget alert: ${data.name} is ${p.toFixed(0)}% used (${fmt.peso(data.allocated - data.utilized)} left).` }));
@@ -498,12 +559,13 @@ window.showToast = (m) => SKAlert.toast(m);
     statusOf: (r) => r.status || "Active",
     async create(d) {
       if (SK_POSITIONS.indexOf(d.title) < 0) throw new Error("Only SK positions can be added here.");   // never create a non-SK account from this page
-      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title, phone: d.phone, role: d.title === "SK Treasurer" ? "treasurer" : d.title === "SK Secretary" ? "secretary" : "admin" });   // Treasurer and Secretary get their own portals
+      const r = await createStaffAccount({ name: d.name, email: d.email, title: d.title, phone: d.phone, photoURL: d.photoURL, role: d.title === "SK Treasurer" ? "treasurer" : d.title === "SK Secretary" ? "secretary" : "admin" });   // Treasurer and Secretary get their own portals
       return r.emailed
         ? `Account created for ${d.name}. A link to set their password was emailed to ${d.email}.`
         : `Account created for ${d.name}, but the setup email couldn't be sent. Ask them to use \u201CForgot password\u201D on the login page.`;
     },
     fields: [
+      { name: "photoURL", label: "Profile photo", type: "photo", hint: "Optional. JPG, PNG or WebP, up to 5 MB. It is cropped to a square and shown in the header after they sign in.", show: (v) => (safePhoto(v) ? `<img class="pf-img" src="${esc(safePhoto(v))}" alt="Profile photo">` : "") },
       { name: "name", label: "Full name", req: 1, full: 1, lockOnEdit: 1, ph: "e.g., Maria Santos" },
       { name: "email", label: "Email", type: "email", req: 1, full: 1, lockOnEdit: 1, ph: "name@email.com", hint: "Used to sign in. New members get an email to set their own password." },
       { name: "title", label: "Position", type: "select", req: 1, full: 1, default: "SK Kagawad",
@@ -515,7 +577,7 @@ window.showToast = (m) => SKAlert.toast(m);
       { name: "verified", label: "Verified resident", type: "select", opts: ["Yes", "No"], editOnly: 1, format: (v) => (v ? "Yes" : "No"), parse: (v) => v === "Yes", show: (v) => (v ? "Yes" : "No") }
     ],
     columns: [
-      { label: "Name", render: (r) => `<strong>${esc(r.name || r.email)}</strong>${r.title ? `<br><small>${esc(r.title)}</small>` : ""}` },
+      { label: "Name", render: (r) => `<span class="pf-name">${avatarHtml(r)}<span><strong>${esc(r.name || r.email)}</strong>${r.title ? `<br><small>${esc(r.title)}</small>` : ""}</span></span>` },
       { label: "Role", render: (r) => fmt.badge(isSK(r) ? "info" : "plain", r.role === "admin" ? "SK Member" : r.role === "treasurer" ? "SK Treasurer" : r.role === "secretary" ? "SK Secretary" : "Resident") },
       { label: "Email", render: (r) => esc(r.email) },
       { label: "Status", render: (r) => fmt.badge(USR_TONE[r.status || "Active"], r.status || "Active") }
@@ -819,6 +881,21 @@ window.showToast = (m) => SKAlert.toast(m);
   })();
 
   const icons = () => window.lucide && window.lucide.createIcons();
+
+  /* ---------- Header avatar: show the uploaded profile photo (Users/<uid>.photoURL), live ---------- */
+  (function headerPhoto() {
+    const ok = (u) => (typeof u === "string" && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) || /^https:\/\/[^\s'"()<>]+$/.test(u)) ? u : "");
+    const paint = (url) => $$('.avatar[data-user="initials"]').forEach((el) => { el.classList.toggle("has-photo", !!url); el.style.backgroundImage = url ? `url("${url}")` : ""; });
+    const local = () => { try { return ok(window.SKAuth && SKAuth.photo ? SKAuth.photo() : ""); } catch (e) { return ""; } };
+    paint(local());                                   // residents who set a photo on this device
+    auth.authStateReady().then(() => {
+      const u = auth.currentUser; if (!u) return;
+      fsOnSnapshot(fsDoc(db, "Users", u.uid), (s) => { const d = s.exists() ? s.data() : null; paint(ok(d && d.photoURL) || local()); }, () => {});
+    });
+  })();
+
+  /* ---------- Live notifications for every collection this role may see ---------- */
+  import("./activity-notifier.js").catch((e) => console.warn("[notifier] could not start:", e));
 
   /* Seal image: tries the usual folders; set window.SK_SEAL before this script to force a path */
   const SEALS = [window.SK_SEAL, "../Images/bg.jpeg", "../Image/bg.jpeg", "../Assets/bg.jpeg", "../Public/bg.jpeg", "../bg.jpeg", "bg.jpeg"].filter(Boolean);

@@ -91,7 +91,7 @@ async function busy(btn, fn) {
 }
 
 /* Notifications: the council (admins) and residents */
-const tell = (text, icon, href) => { const N = window.SKNotify; if (N) N.push(N.ADMIN, { icon, type: "general", href: href || "dashboard.html", text: `${me().name || "The SK Secretary"}: ${text}` }); };
+const tell = (text, icon, href) => { return; /* Script/activity-notifier.js now notifies the admins from the live Firestore data, so this would double up. */ const N = window.SKNotify; if (N) N.push(N.ADMIN, { icon, type: "general", href: href || "dashboard.html", text: `${me().name || "The SK Secretary"}: ${text}` }); };
 const tellResidents = (text, icon, key, href) => { const N = window.SKNotify; if (N) N.broadcast("resident", { key, icon, type: "announcement", href: href || "dashboard.html", text }); };
 
 /* Audit trail: create-only records of every important action */

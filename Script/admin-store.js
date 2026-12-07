@@ -74,7 +74,7 @@ const randomPassword = () => {
     return Array.from(a, (n) => chars[n % chars.length]).join("");
 };
 
-export async function createStaffAccount({ name, email, title, phone = "", role = "admin" }) {
+export async function createStaffAccount({ name, email, title, phone = "", role = "admin", photoURL = "" }) {
     await ready();
     const secondary = getApps().some((a) => a.name === STAFF_APP) ? getApp(STAFF_APP) : initializeApp(app.options, STAFF_APP);
     const sAuth = getAuth(secondary);
@@ -83,7 +83,7 @@ export async function createStaffAccount({ name, email, title, phone = "", role 
     try {
         await updateProfile(cred.user, { displayName: name });
         await setDoc(doc(db, "Users", cred.user.uid), {
-            name, email: cleanEmail, title, phone: String(phone || "").trim(), role: role === "treasurer" ? "treasurer" : "admin", skMember: true, status: "Active", verified: true,
+            name, email: cleanEmail, title, phone: String(phone || "").trim(), photoURL: String(photoURL || ""), role: role === "treasurer" ? "treasurer" : "admin", skMember: true, status: "Active", verified: true,
             createdAt: serverTimestamp(), createdBy: uid()
         });
     } catch (e) {
