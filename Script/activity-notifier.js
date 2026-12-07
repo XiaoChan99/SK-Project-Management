@@ -18,7 +18,7 @@
      • On page load only the last 7 days are replayed, so changes made while you were offline still arrive.
      • Resident keys match the ones admin-core.js already uses, so those notices are not doubled. */
 import { auth, db } from "./firebase-config.js";
-import { collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { collection, query, where, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const WINDOW_MS = 7 * 24 * 3600 * 1000;
 const META = new Set(["createdAt", "updatedAt", "createdBy", "updatedBy"]);
@@ -92,6 +92,18 @@ async function start() {
   await auth.authStateReady();
   const me = auth.currentUser; if (!me) return;
   const myEmail = ((window.SKAuth.current() || {}).email || me.email || "").toLowerCase();
+
+  /* One-off check (look in the browser console, filter "notifier"): can this role read its Notifications, and do the bell and counters exist? */
+  setTimeout(async () => {
+    try {
+      const qy = role === "resident" ? query(collection(db, "Notifications"), where("to", "==", myEmail)) : query(collection(db, "Notifications"), where("role", "==", role));
+      const snap = await getDocs(qy), first = snap.docs[0] && snap.docs[0].data();
+      const counters = Array.from(document.querySelectorAll("[data-unread]"));
+      console.info(`[notifier] role=${role} | Notifications readable for this role: ${snap.size}` +
+        (first ? ` | newest sample fields: ${Object.keys(first).join(",")} | at is ${typeof first.at}${first.at && first.at.toMillis ? " (Timestamp)" : ""}` : "") +
+        ` | counters on page: ${counters.length} showing "${counters.map((c) => c.textContent).join(",")}" | SKNotify functions: ${Object.keys(N).filter((k) => typeof N[k] === "function").join(",")}`);
+    } catch (e) { console.warn(`[notifier] cannot read Notifications as ${role}: ${e && e.code || e}`); }
+  }, 3500);
 
   const names = new Map();                                    // uid → name (admins can read the Users collection)
   let usersReady = Promise.resolve();
