@@ -13,13 +13,18 @@
   <div class="admin-shell">
     <div id="header-placeholder"></div>
     <main><div class="wrap"><div id="app" hidden></div>
-    <div id="nf-app"></div></div></main>
+    <div id="nf-app"><p id="nf-wait" style="padding:28px 4px;color:#56664a">Loading notifications…</p></div></div></main>
     <div id="footer-placeholder"></div>
   </div>
   <script src="../Script/session.js"></script>
   <script src="../Script/notifications.js"></script>
   <script type="module" src="../Script/admin-core.js"></script>
   <script type="module" src="../Script/activity-notifier.js"></script>
-  <script type="module" src="../Script/notifications-page.js"></script>
+  <script type="module" src="../Script/notifications-page.js" onerror="nfFail('Script/notifications-page.js could not be loaded. Make sure the file is in your Script folder, then hard refresh.')"></script>
+  <script>
+    /* Visible diagnosis if the notifications script is missing or stalls (no console needed) */
+    function nfFail(msg){var w=document.getElementById("nf-wait");if(w){w.style.color="#b42318";w.textContent=msg;}}
+    setTimeout(function(){nfFail("The notifications are taking too long to load. Check that Script/notifications-page.js, Script/firebase-config.js and Script/session.js exist and that you are signed in, then refresh.");},8000);
+  </script>
 </body>
 </html>

@@ -1,147 +1,175 @@
-/* SK Project Monitor – Notifications page (Script/notifications-page.js)
-   Reads the Notifications collection directly and shows each signed-in person ONLY their own:
-     • notices sent to their email            where to == <my email>
-     • notices for their role                 where role == admin | treasurer | secretary | resident
-   (these are exactly the two things the Firestore rules let a person read, so one role can never see another's notices)
-   Read / removed marks are kept per person in NotificationState/<email> (fields pageRead and pageHidden).
-   Load on every role's notifications.html:  <script type="module" src="../Script/notifications-page.js"></script>
-   The page needs <div id="nf-app"></div>. */
-import { auth, db } from "./firebase-config.js";
-import { collection, query, where, onSnapshot, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+/* SK Project Monitor – notifications layer (Script/notifications.js)  ->  window.SKNotify
+   Everything lives in Firestore:
+     Notifications/<id>          { to, role, icon, text, href, type, at, by }       (create-only, as your rules require)
+     NotificationState/<email>   { pageRead:{id:true}, pageHidden:{id:true} }       (each person's own read / removed marks)
+   A person sees only: notices sent to their email (to == email) and notices for their role (role == admin|treasurer|secretary|resident).
+   Public API (the same names admin-core.js, resident.js, secretary.js, treasurer.js and activity-notifier.js already call):
+     push(target, item) · broadcast(role, item) · ADMIN · list(email, role) · unread(email, role) · markRead(email, id, bool)
+     markAll(email, role) · remove(email, id) · clear(email, role) · ago(at) · onChange(fn) · cloudReady(fn) · importLegacy(email, rows) · bindHeader()
+   item = { key?, icon, type, href, text } – a key makes the notice send only once. */
+(function () {
+  "use strict";
+  const BASE = document.currentScript ? document.currentScript.src.replace(/[^/]*$/, "") : new URL("../Script/", location.href).href;
+  const FS = "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  const ADMIN = "@admin";
+  const lc = (s) => String(s == null ? "" : s).trim().toLowerCase();
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const warn = (e) => console.warn("[SKNotify]", (e && e.code) || e);
+  const toMs = (a) => { if (!a) return 0; if (a.toMillis) return a.toMillis(); if (a.seconds) return a.seconds * 1000; if (typeof a === "number") return a; const t = Date.parse(a); return isNaN(t) ? 0 : t; };
+  const safeHref = (h) => (typeof h === "string" && /^[A-Za-z0-9_\-./]+(\.html)?(#[A-Za-z0-9_-]+)?$/.test(h) && !/^(https?:|javascript:|\/\/)/i.test(h) ? h : "");
+  const safeIcon = (i) => (/^[a-z0-9-]{2,40}$/.test(i || "") ? i : "bell");
 
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const icons = () => window.lucide && window.lucide.createIcons();
-const safeHref = (h) => (typeof h === "string" && /^[A-Za-z0-9_\-./]+(\.html)?(#[A-Za-z0-9_-]+)?$/.test(h) && !/^(https?:|javascript:|\/\/)/i.test(h) ? h : "");
-const safeIcon = (i) => (/^[a-z0-9-]{2,40}$/.test(i || "") ? i : "bell");
-const TYPES = { general: "General", announcement: "Announcement", submission: "Submission", account: "Account", event: "Event", program: "Program", vote: "Vote" };
-const TONE = { announcement: "info", submission: "warn", account: "ok", event: "info", program: "info", vote: "plain", general: "plain" };
-const toMs = (a) => {                                  // "at" may be an ISO string, a number, a Date or a Firestore Timestamp
-  if (!a) return 0;
-  if (a.toMillis) return a.toMillis();
-  if (a.seconds) return a.seconds * 1000;
-  if (typeof a === "number") return a;
-  const t = Date.parse(a); return isNaN(t) ? 0 : t;
-};
-const ago = (ms) => {
-  if (!ms) return "";
-  const s = Math.max(0, (Date.now() - ms) / 1000);
-  if (s < 60) return "Just now";
-  if (s < 3600) return Math.floor(s / 60) + " min ago";
-  if (s < 86400) return Math.floor(s / 3600) + " hr ago";
-  if (s < 7 * 86400) return Math.floor(s / 86400) + " day" + (s >= 2 * 86400 ? "s" : "") + " ago";
-  return new Date(ms).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
-};
+  const N = {}; let ctx = null; const readyQ = [], subs = [];
+  const store = { mine: new Map(), role: new Map(), fb: new Map(), read: {}, hidden: {} };
+  let unsubs = [], bound = false;
 
-if (!document.getElementById("nf-style")) {
-  const st = document.createElement("style"); st.id = "nf-style";
-  st.textContent = `
-.nf-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.nf-tools select{padding:8px 12px;border:1px solid #cfe0c8;border-radius:10px;background:#fff;font:inherit;font-size:.88rem}
-.nf-list{list-style:none;margin:0;padding:0}
-.nf-item{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-top:1px solid #e3ecd9}
-.nf-item:first-child{border-top:0}
-.nf-item.unread{background:#f4faea}
-.nf-ic{flex:none;width:38px;height:38px;border-radius:12px;background:#e4efe0;color:#225808;display:grid;place-items:center}
-.nf-ic svg{width:18px;height:18px}
-.nf-main{flex:1;min-width:0;color:inherit;text-decoration:none;display:block}
-.nf-main b{display:block;font-weight:600;line-height:1.4;word-break:break-word}
-.nf-item:not(.unread) .nf-main b{font-weight:500}
-.nf-meta{display:flex;gap:8px;align-items:center;margin-top:5px;font-size:.78rem;color:#56664a;flex-wrap:wrap}
-.nf-dot{width:9px;height:9px;border-radius:50%;background:#225808;flex:none;margin-top:6px}
-.nf-act{display:flex;gap:4px;flex:none}
-.nf-empty{padding:34px 18px;text-align:center;color:#56664a}
-.nf-empty svg{width:34px;height:34px;opacity:.5;margin-bottom:6px}
-.nf-foot{display:flex;justify-content:space-between;padding:12px 18px;border-top:1px solid #e3ecd9;font-size:.82rem;color:#56664a}`;
-  document.head.appendChild(st);
-}
+  /* ---------- tiny helpers ---------- */
+  N.ADMIN = ADMIN;
+  N.ago = (at) => {
+    const ms = toMs(at); if (!ms) return "";
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "Just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " hr ago";
+    if (s < 7 * 86400) { const d = Math.floor(s / 86400); return d + " day" + (d > 1 ? "s" : "") + " ago"; }
+    return new Date(ms).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+  };
+  N.cloudReady = (fn) => { if (ctx) { try { fn(ctx); } catch (e) { warn(e); } } else readyQ.push(fn); };
+  N.onChange = (fn) => { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; };
+  const emit = () => { subs.slice().forEach((f) => { try { f(); } catch (e) { warn(e); } }); render(); };
 
-(async function start() {
-  const mount = document.getElementById("nf-app");
-  if (!mount) return;
-  if (!window.SKAuth) { mount.innerHTML = `<p class="nf-empty">Script/session.js did not load, so your account could not be identified.</p>`; return; }
-  const role = await SKAuth.ready;
-  if (!role) return;
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user) return;
-  const email = (user.email || "").toLowerCase();
-  const TITLE = { admin: "Admin notifications", treasurer: "Treasurer notifications", secretary: "Secretary notifications", resident: "My notifications" };
-
-  mount.innerHTML = `
-    <section class="page-banner"><div><span class="tag"><i data-lucide="bell"></i> UPDATES</span><h1>${esc(TITLE[role] || "Notifications")}</h1>
-      <p>Alerts for your account and your role only. Newest first.</p></div></section>
-    <section class="panel">
-      <div class="panel-head"><h2><i data-lucide="inbox"></i> Inbox <span id="nf-count" class="badge plain" style="margin-left:8px">0</span></h2>
-        <div class="nf-tools"><select id="nf-filter" aria-label="Filter notifications"></select>
-          <button type="button" class="btn ghost" id="nf-readall"><i data-lucide="check-check"></i> Mark all as read</button></div></div>
-      <ul class="nf-list" id="nf-list"><li class="nf-empty">Loading notifications…</li></ul>
-      <div class="nf-foot"><span id="nf-foot-l"></span><span id="nf-foot-r"></span></div>
-    </section>`;
-  icons();
-
-  /* ---------- live data: only what the rules allow this person to read ---------- */
-  const src = { mine: new Map(), role: new Map() };
-  let marks = { pageRead: {}, pageHidden: {} }, loaded = { mine: false, role: false }, failed = "";
-  const col = collection(db, "Notifications");
-  const listen = (key, qy) => onSnapshot(qy, (snap) => {
-    src[key] = new Map(snap.docs.map((d) => [d.id, d.data()])); loaded[key] = true; draw();
-  }, (err) => { loaded[key] = true; failed = err && err.code === "permission-denied" ? "Your account isn't allowed to read these notifications (check the Firestore rules)." : "Couldn't load notifications. Check your connection and refresh."; console.warn("[notifications]", key, err && err.code || err); draw(); });
-  listen("mine", query(col, where("to", "==", email)));
-  listen("role", query(col, where("role", "==", role)));
-  onSnapshot(doc(db, "NotificationState", email), (s) => { const d = s.exists() ? s.data() : {}; marks = { pageRead: d.pageRead || {}, pageHidden: d.pageHidden || {} }; draw(); }, () => {});
-
-  const saveMarks = (patch) => setDoc(doc(db, "NotificationState", email), patch, { merge: true }).catch((e) => console.warn("[notifications] could not save:", e && e.code || e));
-  const all = () => {
-    const m = new Map([...src.role, ...src.mine]);
-    return Array.from(m, ([id, d]) => ({ id, ...d, ms: toMs(d.at) })).filter((n) => !marks.pageHidden[n.id]).sort((a, b) => b.ms - a.ms).slice(0, 150);
+  /* ---------- legacy notices that older versions kept in this browser ---------- */
+  const lgKey = (e) => "sk-legacy-notifs:" + lc(e);
+  const lgGet = (e) => { try { return JSON.parse(localStorage.getItem(lgKey(e)) || "[]"); } catch (x) { return []; } };
+  const lgSet = (e, rows) => { try { localStorage.setItem(lgKey(e), JSON.stringify(rows.slice(0, 100))); } catch (x) { /* storage blocked */ } };
+  N.importLegacy = (email, rows) => {
+    if (!email || !Array.isArray(rows) || !rows.length) return;
+    const cur = lgGet(email), ids = new Set(cur.map((r) => r.id));
+    rows.forEach((r, i) => { const id = "L" + (r.id || i + "-" + toMs(r.at)); if (!ids.has(id)) cur.push({ id, icon: r.icon, text: r.text, href: r.href, type: r.type, at: toMs(r.at), read: !!r.read }); });
+    lgSet(email, cur); emit();
   };
 
-  /* ---------- draw ---------- */
-  const sel = $("#nf-filter"), list = $("#nf-list");
-  let filter = "all";
-  function draw() {
-    const rows = all(), unread = rows.filter((n) => !marks.pageRead[n.id]);
-    $$("[data-unread]").forEach((el) => { el.textContent = unread.length; });     // header bell and sidebar counters on this page
-    const types = [...new Set(rows.map((n) => n.type || "general"))];
-    sel.innerHTML = `<option value="all">All (${rows.length})</option><option value="unread">Unread (${unread.length})</option>` + types.map((t) => `<option value="${esc(t)}">${esc(TYPES[t] || t)}</option>`).join("");
-    if (![...sel.options].some((o) => o.value === filter)) filter = "all";
-    sel.value = filter;
-    const shown = rows.filter((n) => filter === "all" || (filter === "unread" ? !marks.pageRead[n.id] : (n.type || "general") === filter));
-    $("#nf-count").textContent = unread.length + " unread";
-    $("#nf-readall").disabled = !unread.length;
-    if (!loaded.mine || !loaded.role) list.innerHTML = `<li class="nf-empty">Loading notifications…</li>`;
-    else if (failed && !rows.length) list.innerHTML = `<li class="nf-empty"><i data-lucide="cloud-off"></i><div>${esc(failed)}</div></li>`;
-    else list.innerHTML = shown.length ? shown.map((n) => {
-      const isNew = !marks.pageRead[n.id], href = safeHref(n.href), t = n.type || "general";
-      const body = `<b>${esc(n.text)}</b><span class="nf-meta"><span class="badge ${TONE[t] || "plain"}">${esc(TYPES[t] || t)}</span><span title="${n.ms ? esc(new Date(n.ms).toLocaleString("en-PH")) : ""}">${esc(ago(n.ms))}</span></span>`;
-      return `<li class="nf-item${isNew ? " unread" : ""}" data-id="${esc(n.id)}"><span class="nf-ic"><i data-lucide="${safeIcon(n.icon)}"></i></span>` +
-        (href ? `<a class="nf-main" href="${esc(href)}" data-open>${body}</a>` : `<span class="nf-main">${body}</span>`) +
-        `<span class="nf-act">${isNew ? `<button type="button" class="icon-act" data-read title="Mark as read" aria-label="Mark as read"><i data-lucide="check"></i></button>` : ""}<button type="button" class="icon-act danger" data-hide title="Remove from my list" aria-label="Remove from my list"><i data-lucide="x"></i></button></span></li>`;
-    }).join("") : `<li class="nf-empty"><i data-lucide="bell-off"></i><div>${filter === "all" ? "You have no notifications yet." : "Nothing matches this filter."}</div></li>`;
-    $("#nf-foot-l").textContent = loaded.mine && loaded.role ? `Showing ${shown.length} of ${rows.length}` : "";
-    $("#nf-foot-r").textContent = role === "resident" ? "Sent to you and to all residents" : `Sent to you and to the ${role} role`;
-    icons();
+  /* ---------- reading ---------- */
+  function items(email, role) {
+    email = lc(email || (ctx && ctx.user.email)); role = role || (ctx && ctx.role) || "";
+    const out = [], seen = new Set();
+    const add = (id, d) => {
+      if (seen.has(id) || store.hidden[id]) return;
+      if (!(lc(d.to) === email || (d.role && d.role === role))) return;     // only my own notices and my role's notices
+      seen.add(id);
+      out.push({ id, to: d.to || null, role: d.role || null, icon: d.icon || "bell", text: d.text || "", href: d.href || "", type: d.type || "general", at: toMs(d.at), read: !!store.read[id] });
+    };
+    store.mine.forEach((d, id) => add(id, d)); store.role.forEach((d, id) => add(id, d));
+    /* Admins: every message in the Feedback collection counts as a notice too (unless a Notifications alert for it already exists),
+       so the bell, the sidebar counter and the Notifications page always agree. */
+    if (role === "admin") store.fb.forEach((f, fid) => {
+      const id = "fb:" + fid; if (store.hidden[id]) return;
+      const ms = toMs(f.createdAt), subj = String(f.subject || "").toLowerCase();
+      if (out.some((n) => n.type === "submission" && subj && String(n.text).toLowerCase().includes(subj) && Math.abs(n.at - ms) < 10 * 60 * 1000)) return;
+      const who = String(f.sender || "").trim() || "A website visitor", what = String(f.category || "feedback").toLowerCase();
+      out.push({ id, to: null, role: "admin", icon: "message-square", type: "submission", href: "feedback-management.html", at: ms, read: !!store.read[id],
+        text: `New ${what} from ${who}: ${String(f.subject || "(no subject)").slice(0, 120)}${f.status && f.status !== "Pending" ? " (" + f.status + ")" : ""}` });
+    });
+    lgGet(email).forEach((r) => { if (!store.hidden[r.id]) out.push({ id: r.id, to: email, role: null, icon: r.icon || "bell", text: r.text || "", href: r.href || "", type: r.type || "general", at: toMs(r.at), read: !!r.read }); });
+    return out.sort((a, b) => b.at - a.at);
   }
+  N.list = (email, role) => items(email, role);
+  N.unread = (email, role) => items(email, role).filter((n) => !n.read).length;
 
-  /* ---------- actions ---------- */
-  sel.addEventListener("change", () => { filter = sel.value; draw(); });
-  $("#nf-readall").addEventListener("click", () => {
-    const patch = {}; all().forEach((n) => { if (!marks.pageRead[n.id]) patch[n.id] = true; });
-    marks.pageRead = Object.assign({}, marks.pageRead, patch); draw(); saveMarks({ pageRead: patch });
-  });
-  list.addEventListener("click", async (e) => {
-    const li = e.target.closest(".nf-item"); if (!li) return;
-    const id = li.dataset.id;
-    if (e.target.closest("[data-read]")) { marks.pageRead[id] = true; draw(); saveMarks({ pageRead: { [id]: true } }); return; }
-    if (e.target.closest("[data-hide]")) {
-      let ok = true;
-      if (window.Swal) { const r = await Swal.fire({ icon: "question", title: "Remove this notification?", text: "It will disappear from your list only.", showCancelButton: true, confirmButtonText: "Remove", confirmButtonColor: "#225808", heightAuto: false }); ok = r.isConfirmed; }
-      if (ok) { marks.pageHidden[id] = true; draw(); saveMarks({ pageHidden: { [id]: true } }); }
-      return;
-    }
-    const a = e.target.closest("[data-open]");
-    if (a) { e.preventDefault(); marks.pageRead[id] = true; await Promise.race([saveMarks({ pageRead: { [id]: true } }), new Promise((r) => setTimeout(r, 1500))]); location.href = a.getAttribute("href"); }
-  });
+  /* ---------- read / removed marks ---------- */
+  const saveMarks = (patch) => N.cloudReady(({ F, DB, user }) => F.setDoc(F.doc(DB, "NotificationState", lc(user.email)), patch, { merge: true }).catch(warn));
+  const legacyEdit = (email, fn) => { const rows = lgGet(email); fn(rows); lgSet(email, rows); };
+  N.markRead = (email, id, val) => {
+    val = val !== false;
+    if (String(id).charAt(0) === "L") legacyEdit(email, (rows) => rows.forEach((r) => { if (r.id === id) r.read = val; }));
+    else { store.read[id] = val; saveMarks({ pageRead: { [id]: val } }); }
+    emit();
+  };
+  N.markAll = (email, role) => {
+    const patch = {}; items(email, role).forEach((n) => { if (!n.read) { patch[n.id] = true; store.read[n.id] = true; } });
+    legacyEdit(email, (rows) => rows.forEach((r) => { r.read = true; }));
+    if (Object.keys(patch).length) saveMarks({ pageRead: patch });
+    emit();
+  };
+  N.remove = (email, id) => {
+    if (String(id).charAt(0) === "L") legacyEdit(email, (rows) => { const i = rows.findIndex((r) => r.id === id); if (i >= 0) rows.splice(i, 1); });
+    else { store.hidden[id] = true; saveMarks({ pageHidden: { [id]: true } }); }
+    emit();
+  };
+  N.clear = (email, role) => {
+    const patch = {}; items(email, role).forEach((n) => { if (n.id.charAt(0) !== "L") { patch[n.id] = true; store.hidden[n.id] = true; } });
+    lgSet(email, []);
+    if (Object.keys(patch).length) saveMarks({ pageHidden: patch });
+    emit();
+  };
+
+  /* ---------- sending ---------- */
+  const SENT = "sk-notify-sent"; const inflight = new Set();
+  const sentGet = () => { try { return JSON.parse(localStorage.getItem(SENT) || "{}"); } catch (e) { return {}; } };
+  const sentAdd = (id) => { try { const m = sentGet(), cut = Date.now() - 30 * 86400000; Object.keys(m).forEach((k) => { if (m[k] < cut) delete m[k]; }); m[id] = Date.now(); localStorage.setItem(SENT, JSON.stringify(m)); } catch (e) { /* ignore */ } };
+  function send(scope, to, role, item) {
+    if (!item || !item.text) return;
+    N.cloudReady(({ F, DB, user }) => {
+      const body = { to, role, icon: safeIcon(item.icon), text: String(item.text).slice(0, 400), href: item.href || "", type: item.type || "general", at: new Date().toISOString(), by: lc(user.email) };
+      if (!item.key) return F.addDoc(F.collection(DB, "Notifications"), body).catch(warn);
+      const id = ("k_" + scope + "__" + item.key).replace(/[^A-Za-z0-9_@.-]/g, "_").slice(0, 180);   // same key = same document = sent only once
+      if (inflight.has(id) || sentGet()[id]) return;
+      inflight.add(id);
+      return F.setDoc(F.doc(DB, "Notifications", id), body).then(() => sentAdd(id)).catch((e) => { if (e && e.code === "permission-denied") sentAdd(id); else warn(e); }).finally(() => inflight.delete(id));
+    });
+  }
+  N.push = (target, item) => { if (!target) return; if (target === ADMIN) send("admin", null, "admin", item); else send(lc(target), lc(target), null, item); };
+  N.broadcast = (role, item) => { if (role) send(role, null, role, item); };
+
+  /* ---------- header bell, dropdown list and sidebar counters ---------- */
+  const LISTS = { admin: "adm-notif-list", treasurer: "tre-notif-list", secretary: "sec-notif-list" };   // the resident list is drawn by resident.js
+  function render() {
+    if (!bound) return;
+    const rows = ctx ? items() : [], un = rows.filter((n) => !n.read).length;
+    document.querySelectorAll("[data-unread]").forEach((el) => { el.textContent = un > 99 ? "99+" : String(un); });
+    const box = ctx && document.getElementById(LISTS[ctx.role]);
+    if (!box) return;
+    box.innerHTML = rows.length ? rows.slice(0, 6).map((n) =>
+      `<div class="n-row"><button type="button" class="n-item ${n.read ? "" : "unread"}" data-nid="${esc(n.id)}" data-href="${esc(safeHref(n.href))}"><span class="ic"><i data-lucide="${safeIcon(n.icon)}"></i></span><span><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></span></button></div>`).join("")
+      : `<p class="mini" style="padding:16px;text-align:center">You're all caught up.</p>`;
+    if (window.lucide) window.lucide.createIcons();
+  }
+  N.bindHeader = () => {
+    bound = true;
+    const box = ctx && document.getElementById(LISTS[ctx.role]);
+    document.querySelectorAll("#adm-notif-list,#tre-notif-list,#sec-notif-list").forEach((b) => {
+      if (b.__nfBound) return; b.__nfBound = true;
+      b.addEventListener("click", (e) => {
+        const it = e.target.closest("[data-nid]"); if (!it) return;
+        N.markRead(ctx && ctx.user.email, it.dataset.nid, true);
+        if (it.dataset.href) location.href = it.dataset.href;
+      });
+    });
+    render();
+  };
+
+  /* ---------- connect to Firestore as the signed-in person ---------- */
+  function teardown() { unsubs.forEach((u) => { try { u(); } catch (e) { /* ignore */ } }); unsubs = []; store.mine = new Map(); store.role = new Map(); store.fb = new Map(); store.read = {}; store.hidden = {}; }
+  (async function init() {
+    try {
+      const [{ auth, db }, F] = await Promise.all([import(BASE + "firebase-config.js"), import(FS)]);
+      auth.onAuthStateChanged(async (user) => {
+        teardown();
+        if (!user) { ctx = null; emit(); return; }
+        let role = ""; try { role = (window.SKAuth && (await window.SKAuth.ready)) || ""; } catch (e) { /* no role yet */ }
+        if (!role && window.SKAuth && SKAuth.role) role = SKAuth.role() || "";
+        ctx = { F, DB: db, user, role };
+        readyQ.splice(0).forEach((fn) => { try { fn(ctx); } catch (e) { warn(e); } });
+        const email = lc(user.email), col = F.collection(db, "Notifications");
+        const watch = (key, qy) => F.onSnapshot(qy, (s) => { store[key] = new Map(s.docs.map((d) => [d.id, d.data()])); emit(); }, warn);
+        unsubs.push(watch("mine", F.query(col, F.where("to", "==", email))));
+        if (role) unsubs.push(watch("role", F.query(col, F.where("role", "==", role))));
+        if (role === "admin") unsubs.push(watch("fb", F.collection(db, "Feedback")));
+        unsubs.push(F.onSnapshot(F.doc(db, "NotificationState", email), (s) => { const d = s.exists() ? s.data() : {}; store.read = d.pageRead || {}; store.hidden = d.pageHidden || {}; emit(); }, warn));
+        emit();
+      });
+    } catch (e) { console.error("[SKNotify] could not start - check that Script/firebase-config.js exists:", e); }
+  })();
+
+  window.SKNotify = N;
 })();
