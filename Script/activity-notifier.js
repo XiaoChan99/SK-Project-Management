@@ -3,13 +3,14 @@
    into a notification through the existing SKNotify layer (Script/notifications.js). Nothing in notifications.js changes.
 
    Who hears about what
-     admin      Feedback (admin only), new resident registrations (Users), and everything the Treasurer and Secretary do:
+     admin      new resident registrations (Users), and everything the Treasurer and Secretary do:
                 Budget, Income, Expenses, FinancialDocuments, BankStatements, Meetings, Resolutions, SecretaryDocuments,
                 KKMembers, YouthOrganizations
      treasurer  Budget, Expenses, FinancialDocuments and Projects changed by someone else
      secretary  Meetings, Resolutions, SecretaryDocuments, Projects, and notices/documents posted by the admin
      resident   Published announcements, public documents, project updates and completed projects
-   Feedback is never watched for any role except admin. (A resident still gets the reply notice from admin-core.js.)
+   Feedback is NOT watched here: the website form (public-data.js) and the resident portal (resident.js) write an admin alert into
+   the Notifications collection themselves, and the admin gets it from there. Replies to residents come from admin-core.js.
 
    How duplicates are avoided
      • Your own changes never notify you (updatedBy / createdBy = you, or the write is still pending).
@@ -17,7 +18,7 @@
      • On page load only the last 7 days are replayed, so changes made while you were offline still arrive.
      • Resident keys match the ones admin-core.js already uses, so those notices are not doubled. */
 import { auth, db } from "./firebase-config.js";
-import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const WINDOW_MS = 7 * 24 * 3600 * 1000;
 const META = new Set(["createdAt", "updatedAt", "createdBy", "updatedBy"]);
@@ -33,12 +34,6 @@ const notSecretary = (d) => d.source !== "secretary";                           
 /* ---------- What to watch ----------
    roles.<role> = { href, only(d, act, changed), ignore: [fields that alone don't matter], make(d, act, changed) → { text, key? } | null } */
 const W = [
-  { col: "Feedback", noun: "feedback", icon: "message-square", type: "submission",
-    label: (d) => `${q(d.subject || "No subject")}${d.sender ? " from " + d.sender : ""}`,
-    roles: { admin: { href: "feedback-management.html",
-      make: (d, act, ch) => act === "added" ? { text: `New feedback from ${d.sender || "a resident"}: ${q(d.subject || "No subject")}.` }
-        : d.status === "Withdrawn" && hit(ch, "status") ? { text: `${d.sender || "A resident"} withdrew feedback ${q(d.subject || "No subject")}.` } : null } } },
-
   { col: "Users", noun: "resident account", icon: "user-plus", type: "account", label: (d) => q(d.name || d.email || "new user"),
     roles: { admin: { href: "user-management.html",
       only: (d, act) => act === "added" && !d.skMember && (!d.role || d.role === "resident"),
@@ -76,12 +71,12 @@ const W = [
   { col: "Announcements", noun: "announcement", icon: "megaphone", type: "announcement", label: (d) => q(d.title || "Untitled"),
     roles: {
       secretary: { href: "dashboard.html", only: (d, a) => a !== "removed" && d.visibility === "Published" && notSecretary(d), make: (d) => ({ text: `New announcement posted: ${d.title}.` }) },
-      resident: { href: "dashboard.html", only: (d, a) => a !== "removed" && d.visibility === "Published" && notSecretary(d),
+      resident: { href: "dashboard.html", where: ["visibility", "==", "Published"], only: (d, a) => a !== "removed" && d.visibility === "Published" && notSecretary(d),
         make: (d) => ({ key: "ann-" + sk(d.title) + "-" + (d.date || ""), text: `New announcement: ${d.title}.` }) } } },
   { col: "Documents", noun: "document", icon: "file-text", type: "announcement", label: (d) => q(d.title || "Untitled"),
     roles: {
       secretary: { href: "dashboard.html", only: (d, a) => a !== "removed" && d.visibility === "Public" && notSecretary(d), make: (d) => ({ text: `New public document: ${d.title}.` }) },
-      resident: { href: "dashboard.html", only: (d, a) => a !== "removed" && d.visibility === "Public" && notSecretary(d),
+      resident: { href: "dashboard.html", where: ["visibility", "==", "Public"], only: (d, a) => a !== "removed" && d.visibility === "Public" && notSecretary(d),
         make: (d) => ({ key: "doc-" + sk(d.title) + "-" + (d.filed || ""), text: `New public document: ${d.title}${d.type ? " (" + d.type + ")" : ""}.` }) } } }
 ];
 
@@ -131,7 +126,7 @@ async function start() {
   W.forEach((w) => {
     const cfg = w.roles[role]; if (!cfg) return;               // this role does not watch this collection
     const prev = new Map(); let first = true;
-    onSnapshot(collection(db, w.col), (snap) => {
+    onSnapshot(cfg.where ? query(collection(db, w.col), where(...cfg.where)) : collection(db, w.col), (snap) => {   // residents must filter: the rules only allow reading Published / Public items
       const isFirst = first; first = false;
       if (w.col === "Users" && role === "admin") snap.docs.forEach((s) => names.set(s.id, s.data().name || s.data().email));
       snap.docChanges().forEach((ch) => {

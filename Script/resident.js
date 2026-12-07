@@ -289,7 +289,7 @@
   function submit(type, pre, subject, body, meta) {
     const s = { ref: ref(pre), type, subject, body, meta, date: day(0), status: "Received" };
     db.subs.unshift(s);
-    notify(`${type} received: ${subject}. Reference ${s.ref}.`, "inbox", "my-submissions.html", "submission");   // the admin is alerted by Script/activity-notifier.js when the Feedback document arrives
+    notify(`${type} received: ${subject}. Reference ${s.ref}.`, "inbox", "my-submissions.html", "submission", `new ${type.toLowerCase()} “${subject}” (${s.ref})`);
     save(); pushSubs(); toast(`${type} sent. Your reference is ${s.ref}.`); draw();
   }
 

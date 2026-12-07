@@ -1,6 +1,6 @@
 /* SK Project Monitor – public landing page data (Firestore → page) and the feedback form.
    Everything an admin publishes shows up here live. Visitors don't need to sign in. */
-import { db } from "./firebase-config.js";
+import { db, auth } from "./firebase-config.js";
 import {
     collection, query, where, onSnapshot, doc, getDoc, addDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -141,8 +141,20 @@ getDoc(doc(db, "Settings", "portal")).then((snap) => {
     }
 }).catch(() => { /* contact details simply stay on their placeholders */ });
 
-/* ---------- Feedback form → Feedback collection ---------- */
+/* ---------- Feedback form → Feedback collection + an alert in Notifications for the SK admins ---------- */
 const COOLDOWN_MS = 30000;
+const clip = (s, n) => String(s == null ? "" : s).trim().slice(0, n);
+/* Matches the Notifications rules: visitors may only create an admin alert with by == "website";
+   a signed-in user must use their own email in "by". */
+async function alertAdmins({ name, category, subject }) {
+    const who = clip(name, 60) || "A website visitor", what = clip(category, 30).toLowerCase() || "feedback";
+    const me = auth.currentUser && auth.currentUser.email ? auth.currentUser.email.toLowerCase() : "";
+    return addDoc(collection(db, "Notifications"), {
+        to: null, role: "admin", icon: "message-square", type: "submission", href: "feedback-management.html",
+        text: clip(`New ${what} from ${who}: ${clip(subject, 120) || "(no subject)"}`, 300),
+        at: new Date().toISOString(), by: me || "website"
+    });
+}
 form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const val = (id) => form.querySelector("#" + id).value.trim();
@@ -160,9 +172,10 @@ form.addEventListener("submit", async (e) => {
     const btn = form.querySelector('button[type="submit"]'), html = btn.innerHTML;
     btn.disabled = true; btn.textContent = "Sending\u2026";
     try {
-        const data = { sender: (v.name || "Anonymous").slice(0, 80), category: v.category, subject: v.subject, message: v.message, status: "Pending", createdAt: serverTimestamp() };
+        const data = { sender: (v.name || "Anonymous").slice(0, 80), category: v.category, subject: v.subject, message: v.message, status: "Pending", type: "Website feedback", source: "website", createdAt: serverTimestamp() };
         if (v.email) data.email = v.email.slice(0, 120);
         await addDoc(collection(db, "Feedback"), data);
+        try { await alertAdmins({ name: v.name, category: v.category, subject: v.subject }); } catch (e) { console.warn("[feedback] saved, but the admin alert failed:", e && e.code || e); }
         try { localStorage.setItem("sk_fb_last", String(Date.now())); } catch { /* ignore */ }
         form.reset();
         Swal.fire({ icon: "success", title: "Thank you!", text: "Your feedback was received. The SK council will review it.", confirmButtonColor: "#225808", heightAuto: false });
