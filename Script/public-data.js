@@ -75,6 +75,53 @@ listen(collection(db, "Projects"), (rows) => { projects = rows; drawProjects(); 
     icons();
 });
 
+/* ---------- SK organizational structure (About) ----------
+   Reads the public "Council" collection (name, title, photoURL only). Script/admin-core.js keeps it in sync with the
+   SK accounts, so adding, editing or disabling a member in User Management redraws this chart for every visitor.
+   Tiers: 1 SK Chairperson (top) → 2 Treasurer + Secretary (middle) → 3 Kagawads / councilors and any other seat. */
+let council = [];
+const safePhoto = (u) => (typeof u === "string" && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) || /^https:\/\/[^\s'"()<>]+$/.test(u)) ? u : "");
+const initialsOf = (s) => String(s || "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase() || "SK";
+const tierOf = (t) => (/chair/i.test(t) ? 0 : /treasurer|secretary/i.test(t) ? 1 : 2);
+const seatOrder = (m) => (/treasurer/i.test(m.title) ? 0 : /secretary/i.test(m.title) ? 1 : /kagawad/i.test(m.title) ? 0 : 1);
+const byName = (a, b) => String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base" });
+const TIER_LABEL = ["SK Chairperson", "SK Treasurer and Secretary", "SK Kagawads (councilors)"];
+/* Splits a long tier into evenly sized rows (at most `max` per row) so the chart stays tidy as the council grows. */
+const rowsOf = (list, max) => { const n = Math.ceil(list.length / max), per = Math.ceil(list.length / n), out = []; for (let i = 0; i < list.length; i += per) out.push(list.slice(i, i + per)); return out; };
+function orgNode(m) {
+    const u = safePhoto(m.photoURL);
+    const pic = u ? `<img src="${esc(u)}" alt="Photo of ${esc(m.name)}" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${esc(initialsOf(m.name))}</span>`;
+    return `<li class="org-node"><div class="org-card"><div class="org-ph">${pic}</div><div><b class="org-name">${esc(m.name)}</b><span class="org-role">${esc(m.title || "SK Member")}</span></div></div></li>`;
+}
+function drawCouncil() {
+    const box = $("#sk-tree"); if (!box) return;
+    const list = council.filter((m) => m && m.name && (m.status || "Active") !== "Disabled");
+    const cnt = $("#sk-count"); if (cnt) cnt.textContent = list.length ? `${list.length} member${list.length === 1 ? "" : "s"}` : "No members yet";
+    if (!list.length) { box.innerHTML = empty("users", "The council has not been published yet", "SK officials will appear here once they are added by the administrators."); icons(); return; }
+    const tiers = [[], [], []];
+    list.forEach((m) => tiers[tierOf(m.title)].push(m));
+    tiers.forEach((g) => g.sort((a, b) => seatOrder(a) - seatOrder(b) || byName(a, b)));
+    let html = "", shown = 0;
+    tiers.forEach((g, t) => {
+        if (!g.length) return;
+        const below = tiers.slice(t + 1).some((x) => x.length);
+        rowsOf(g, t === 2 ? 7 : 4).forEach((row) => {
+            /* "pair" = exactly two officers side by side (Treasurer + Secretary): they branch off a centre spine that continues down to the councilors */
+            const pair = t === 1 && row.length === 2;
+            html += `<ul class="org-tier t${t}${shown++ ? " up" : ""}${pair ? " pair" : ""}${pair && below ? " cont" : ""}" role="list" aria-label="${TIER_LABEL[t]}">${row.map(orgNode).join("")}</ul>`;
+        });
+    });
+    box.innerHTML = html;
+    icons();
+}
+listen(collection(db, "Council"), (rows) => { council = rows; drawCouncil(); }, (err) => {
+    $("#sk-tree").innerHTML = err && err.code === "permission-denied"
+        ? empty("lock", "The council chart is not available yet", "The SK has not opened the organizational structure for public viewing.")
+        : failed("the organizational structure");
+    const cnt = $("#sk-count"); if (cnt) cnt.textContent = "Unavailable";
+    icons();
+});
+
 /* ---------- Budget ---------- */
 listen(collection(db, "Budget"), (rows) => {
     const fund = rows.reduce((s, r) => s + (+r.allocated || 0), 0), used = rows.reduce((s, r) => s + (+r.utilized || 0), 0);

@@ -1,7 +1,7 @@
 /* SK Project Monitor – Admin area (Firebase Firestore + SweetAlert2)
    Load as: <script type="module" src="../Script/admin-core.js"> after session.js and the SweetAlert2 script. */
 import { auth, db } from "./firebase-config.js";
-import { doc as fsDoc, onSnapshot as fsOnSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc as fsDoc, onSnapshot as fsOnSnapshot, collection as fsCollection, setDoc as fsSetDoc, deleteDoc as fsDeleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { SKStore, SKDoc, friendly, createStaffAccount } from "./admin-store.js";
 
 /* ===== Notifications (Script/notifications.js is loaded here if the page didn't already include it) =====
@@ -611,6 +611,38 @@ window.showToast = (m) => SKAlert.toast(m);
       set("st-disabled", count(rows, (r) => r.status || "Active", "Disabled"));
     }
   });
+
+
+  /* ---- Public council chart (About → "SK Organizational Structure") ----
+     The public site must not read "Users" (emails, phone numbers, residents), so every ACTIVE SK member is mirrored into the
+     "Council" collection with only name, title and photo. It is rebuilt from Users whenever this page loads or Users change:
+     add a member, change a position or photo, or disable an account here and the public chart follows by itself. */
+  if (page === "user-management") {
+    let users = null, mirror = null, busy = false, again = false, warned = false;
+    const wanted = (rows) => {
+      const m = new Map();
+      rows.forEach((r) => { if (isSK(r) && (r.status || "Active") !== "Disabled" && SK_POSITIONS.indexOf(r.title) >= 0 && r.name) m.set(r.id, { name: String(r.name).trim(), title: r.title, photoURL: safePhoto(r.photoURL) }); });
+      return m;
+    };
+    const warn = (err) => { if (warned) return; warned = true; console.warn("[council] Couldn't update the public SK chart. Check that the Firestore rules allow admins to write the Council collection:", err && err.code || err); };
+    const syncCouncil = async () => {
+      if (!users || !users.length || !mirror) return;                     // wait for real data from both collections
+      if (busy) { again = true; return; }
+      busy = true;
+      try {
+        const target = wanted(users), jobs = [];
+        target.forEach((v, id) => {
+          const cur = mirror.get(id);
+          if (!cur || cur.name !== v.name || cur.title !== v.title || (cur.photoURL || "") !== v.photoURL) jobs.push(fsSetDoc(fsDoc(db, "Council", id), Object.assign({ updatedAt: new Date().toISOString() }, v)));
+        });
+        mirror.forEach((_, id) => { if (!target.has(id)) jobs.push(fsDeleteDoc(fsDoc(db, "Council", id))); });
+        await Promise.all(jobs);
+      } catch (err) { warn(err); }
+      finally { busy = false; if (again) { again = false; syncCouncil(); } }
+    };
+    SKStore("Users").subscribe((rows) => { users = rows; syncCouncil(); }, () => {});
+    fsOnSnapshot(fsCollection(db, "Council"), (snap) => { mirror = new Map(snap.docs.map((d) => [d.id, d.data()])); syncCouncil(); }, warn);
+  }
 
 
   /* ================= SYSTEM SETTINGS (one document: Settings/portal) ================= */
