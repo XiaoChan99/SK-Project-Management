@@ -332,6 +332,20 @@ footer a:hover{color:var(--accent)}
 .ring{width:min(100%,250px);aspect-ratio:1;border-radius:50%;border:2px dashed rgba(255,255,255,.45);display:grid;place-items:center}
 .ring div{width:68%;aspect-ratio:1;border-radius:50%;background:var(--accent);color:var(--primary-dark);display:grid;place-items:center}
 .ring svg{width:46%;height:46%}
+/* Megaphone sound waves: arcs fan out from the horn's mouth one after another, and a soft ripple pulses from the circle */
+.ring div{position:relative}
+.ring svg{position:relative;z-index:1;transform:translateX(-9%);transform-origin:40% 50%;animation:megaBlast 2s ease-in-out infinite}
+.ring .waves{position:absolute;inset:0;pointer-events:none}
+.ring .waves span{position:absolute;left:65%;top:50%;border-radius:50%;border:3px solid transparent;border-right-color:currentColor;opacity:0;transform:translate(-50%,-50%) scale(.6);animation:soundWave 2s ease-out infinite}
+.ring .waves span:nth-child(1){width:16%;height:16%}
+.ring .waves span:nth-child(2){width:34%;height:34%;animation-delay:.22s}
+.ring .waves span:nth-child(3){width:52%;height:52%;animation-delay:.44s}
+.ring div::before,.ring div::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent);opacity:0;pointer-events:none;animation:ringRipple 2.8s ease-out infinite}
+.ring div::after{animation-delay:1.4s}
+@keyframes soundWave{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}18%{opacity:1}55%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%,100%{opacity:0;transform:translate(-50%,-50%) scale(1.08)}}
+@keyframes megaBlast{0%,100%{transform:translateX(-9%) scale(1)}10%{transform:translateX(-9%) scale(1.07) rotate(-3deg)}22%{transform:translateX(-9%) scale(1)}}
+@keyframes ringRipple{0%{opacity:.75;transform:scale(1)}100%{opacity:0;transform:scale(1.45)}}
+@media(prefers-reduced-motion:reduce){.ring svg{animation:none}.ring .waves span{animation:none;opacity:.85;transform:translate(-50%,-50%)}.ring div::before,.ring div::after{display:none}}
 .feed{display:grid;gap:12px}
 .post{background:#fff;color:var(--text);border-radius:var(--radius);padding:18px 20px;display:flex;gap:14px;align-items:center}
 .post .pi{width:42px;height:42px;border-radius:50%;background:var(--bg);color:var(--primary);display:grid;place-items:center;flex-shrink:0}
@@ -539,7 +553,7 @@ footer a:hover{color:var(--accent)}
   <section class="band on-dark" id="announcements"><div class="wrap ann">
     <div class="rv">
       <div class="bh"><span class="bicon"><i data-lucide="megaphone"></i></span><div><h2>Announcements</h2><p>Official notices, updates, and activity announcements.</p></div></div>
-      <div class="ring"><div><i data-lucide="megaphone"></i></div></div>
+      <div class="ring"><div><i data-lucide="megaphone"></i><span class="waves" aria-hidden="true"><span></span><span></span><span></span></span></div></div>
     </div>
     <div class="feed rv" id="ann-feed">
       <div class="post"><span class="pi"><i data-lucide="loader"></i></span><div><b>Loading announcements…</b></div></div>
