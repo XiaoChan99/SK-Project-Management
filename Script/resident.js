@@ -1,4 +1,7 @@
-/* SK Project Monitor – Resident module (demo: data lives in localStorage, no backend yet)
+/* SK Project Monitor – Resident module (Script/resident.js)
+   Everything here is live Firestore data: events, programs, organizations, consultations, surveys, polls and votes come from the SK office;
+   registrations, applications, verification, survey answers and votes are saved under the signed-in resident's own uid.
+   Every transaction ends in a SweetAlert2 message (success, warning, error or confirmation).
    Load order on every resident page: Script/session.js → Script/notifications.js → Script/resident.js → Script/admin-core.js */
 (function () {
   "use strict";
@@ -7,88 +10,61 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pad = (n) => String(n).padStart(2, "0");
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-  const fdate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
-  const mon = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-PH", { month: "short" });
-  const toast = (m) => (window.showToast ? window.showToast(m) : alert(m));
+  const fdate = (d) => (d ? new Date(d + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "—");
+  const mon = (d) => (d ? new Date(d + "T00:00:00").toLocaleDateString("en-PH", { month: "short" }) : "—");
+  /* ---------- SweetAlert2 messages for every transaction ---------- */
+  const SWC = { heightAuto: false, confirmButtonColor: "#225808" };
+  const hasSwal = () => !!window.Swal;
+  const toast = (m, icon) => (hasSwal() ? Swal.fire({ toast: true, position: "top-end", icon: icon || "success", title: m, showConfirmButton: false, timer: 2800, timerProgressBar: true }) : Promise.resolve());
+  const ok = (title, text) => { dirty = false; if (pendingDraw) { pendingDraw = false; draw(); } return hasSwal() ? Swal.fire({ ...SWC, icon: "success", title, text, timer: 2800, timerProgressBar: true, confirmButtonText: "Done" }) : Promise.resolve(); };
+  const oops = (text, title) => (hasSwal() ? Swal.fire({ ...SWC, icon: "error", title: title || "Something went wrong", text }) : Promise.resolve());
+  const warn = (text, title) => (hasSwal() ? Swal.fire({ ...SWC, icon: "info", title: title || "Heads up", text }) : Promise.resolve());
+  const ask = async (title, text, yes) => { if (!hasSwal()) return false; const r = await Swal.fire({ ...SWC, icon: "question", title, text, showCancelButton: true, confirmButtonText: yes || "Yes", cancelButtonText: "Cancel", reverseButtons: true }); return r.isConfirmed; };
   const icons = () => window.lucide && window.lucide.createIcons();
 
   const page = document.body.dataset.page;
   const app = $("#app");
-  const me = (window.SKAuth && window.SKAuth.current()) || { email: "resident@skmonitor.ph", name: "Jessa Marie Flores", verified: true };
-  const demo = me.email === "resident@skmonitor.ph";
+  const me = (window.SKAuth && window.SKAuth.current()) || null;
+  if (!me || !me.email) {
+    if (app) app.innerHTML = '<p style="padding:32px;text-align:center">Please sign in to open the Resident Portal. Taking you to the sign-in page…</p>';
+    setTimeout(() => { location.href = "../Auth/login.html"; }, 1500);
+    return;
+  }
   const N = window.SKNotify;   // shared notification layer (Script/notifications.js)
 
-  /* ---------- Shared catalogue (admin-managed in the real system) ---------- */
-  const EVENTS = [
-    { id: "e1", title: "Youth Sports League Opening", cat: "Sports", date: day(6), time: "8:00 AM", venue: "Poblacion Covered Court", cap: 120, taken: 84 },
-    { id: "e2", title: "Barangay Clean-Up and Tree Planting", cat: "Environment", date: day(10), time: "6:30 AM", venue: "Riverside Park", cap: 80, taken: 52 },
-    { id: "e3", title: "Career Orientation Talk", cat: "Education", date: day(15), time: "2:00 PM", venue: "Barangay Hall, 2nd Floor", cap: 60, taken: 31 },
-    { id: "e4", title: "Mental Health Awareness Forum", cat: "Health", date: day(21), time: "1:00 PM", venue: "Poblacion Elementary School Gym", cap: 150, taken: 97 },
-    { id: "e5", title: "Youth Leadership Training", cat: "Leadership", date: day(28), time: "9:00 AM", venue: "Barangay Hall", cap: 50, taken: 50 }
-  ];
-  const PROGRAMS = [
-    { id: "p1", name: "SK Educational Assistance", icon: "graduation-cap", ages: "15–24", slots: 60, deadline: day(20), desc: "Financial help for tuition, books and school projects.", reqs: ["Certificate of enrollment or registration", "Latest grades or report card", "Barangay certificate of residency", "One valid ID (any)"] },
-    { id: "p2", name: "Skills Training Voucher", icon: "wrench", ages: "17–30", slots: 40, deadline: day(32), desc: "Free short courses in partner training centers.", reqs: ["Completed application form", "Barangay certificate of residency", "Valid ID", "1×1 photo"] },
-    { id: "p3", name: "Youth Livelihood Starter Kit", icon: "store", ages: "18–30", slots: 25, deadline: day(45), desc: "Starter equipment and a short business orientation.", reqs: ["One-page business idea", "Barangay certificate of residency", "Valid ID", "Certificate of orientation attendance"] },
-    { id: "p4", name: "Sports Development Clinic", icon: "trophy", ages: "15–30", slots: 80, deadline: day(14), desc: "Weekend coaching in basketball, volleyball and athletics.", reqs: ["Medical or physical fitness clearance", "Parent or guardian consent (under 18)", "Valid ID"] }
-  ];
+  /* ---------- Live catalogues (all of this comes from Firestore and is managed by the SK office) ---------- */
+  let EVENTS = [], ALLEV = [], PROGRAMS = [], ALLPROG = [], ORGS = [], CONSULTS = [], SURVEYS = [], POLLS = [], VOTES = [], SEATS = {};
+  let myUid = "", userVerified = false, vdoc = null, dirty = false, pendingDraw = false;
   const STAGES = ["Submitted", "Document check", "Evaluation", "Decision"];
-  const ORGS = [
-    { id: "o1", name: "Poblacion Youth Volunteers", focus: "Community service", members: 48, adviser: "Elena Rivera", contact: "volunteers@poblacion.example" },
-    { id: "o2", name: "Kabataan Athletes Club", focus: "Sports", members: 72, adviser: "Kgd. Marco Dela Cruz", contact: "athletes@poblacion.example" },
-    { id: "o3", name: "Tinig Kabataan Arts Collective", focus: "Arts and culture", members: 35, adviser: "Kgd. Liza Ramos", contact: "arts@poblacion.example" },
-    { id: "o4", name: "Green Youth Brigade", focus: "Environment", members: 41, adviser: "Kgd. Paolo Reyes", contact: "green@poblacion.example" },
-    { id: "o5", name: "Poblacion Student Alliance", focus: "Education", members: 57, adviser: "Kgd. Anna Lim", contact: "students@poblacion.example" }
-  ];
-  const CONSULTS = [
-    { id: "c1", title: "2027 Youth Budget Priorities", date: day(8), venue: "Barangay Hall", mode: "In person" },
-    { id: "c2", title: "Safe Spaces for Young People", date: day(14), venue: "Online (Zoom link sent after joining)", mode: "Online" },
-    { id: "c3", title: "Sports Facility Improvements", date: day(23), venue: "Poblacion Covered Court", mode: "In person" }
-  ];
-  const SURVEYS = [
-    { id: "s1", title: "Youth Needs Assessment 2027", mins: 2, qs: [
-      { q: "Which area should the SK prioritize next year?", o: ["Education", "Sports", "Livelihood", "Health"] },
-      { q: "How do you prefer to get announcements?", o: ["Facebook page", "SMS", "Poster boards", "This website"] }] },
-    { id: "s2", title: "Barangay Facilities Satisfaction", mins: 2, qs: [
-      { q: "How would you rate the covered court?", o: ["Very good", "Good", "Needs repair", "Unusable"] },
-      { q: "How often do you use barangay facilities?", o: ["Weekly", "Monthly", "Rarely", "Never"] }] }
-  ];
+  /* The voting rules the Voting Station page uses, backed by the Polls and Votes collections */
+  const SKVotes = {
+    list: () => POLLS,
+    get: (id) => POLLS.find((p) => p.id === id),
+    isOpen: (p) => p.status === "Open" && (!p.closes || p.closes >= day(0)),
+    myVote: (pid) => { const v = VOTES.find((x) => x.pid === pid && x.uid === myUid); return v ? v.optionId : null; },
+    tally: (pid) => {
+      const p = POLLS.find((x) => x.id === pid), counts = {}; ((p && p.options) || []).forEach((o) => { counts[o.id] = 0; });
+      let total = 0; VOTES.forEach((v) => { if (v.pid === pid && v.optionId in counts) { counts[v.optionId]++; total++; } });
+      return { counts, total };
+    }
+  };
 
   /* ---------- Per-resident data ---------- */
   const KEY = "sk_resident:" + me.email;
-  const seed = () => ({
-    seq: 1100,
-    profile: { name: me.name, email: me.email, phone: me.phone || "", birthdate: me.birthdate || "", sex: me.sex || "", purok: me.purok || "", address: demo ? "Rizal St., Brgy. Poblacion" : "", occupation: demo ? "College student" : "" },
-    verif: { status: me.verified ? "Verified" : "Unverified", idType: "", idNo: "" },
-    subs: demo ? [
-      { ref: "FB-1021", type: "Feedback", subject: "Thank you for the scholarship forum", body: "The forum explained the requirements clearly. Please hold another one before enrollment.", meta: "Programs · rated 5/5", date: day(-12), status: "Resolved", reply: "Thank you, Jessa! We will schedule another forum before the next enrollment period." },
-      { ref: "SG-1034", type: "Suggestion", subject: "Evening study hall at the barangay hall", body: "Many students have no quiet place to study after 6 PM. A supervised study hall would help.", meta: "Facilities", date: day(-4), status: "In review" },
-      { ref: "CP-1040", type: "Complaint", subject: "Broken streetlight near the Purok 3 court", body: "The streetlight beside the court has been off for a week. The area is very dark at night.", meta: "Safety and security · Purok 3 court", date: day(-2), status: "Received" },
-      { ref: "IQ-1018", type: "Inquiry", subject: "Joining Kabataan Athletes Club", body: "What are the membership requirements and fees?", meta: "Kabataan Athletes Club", date: day(-18), status: "Resolved", reply: "Membership is free. Bring a valid ID to the next Saturday practice." }
-    ] : [],
-    regs: demo ? [{ eid: "e1", date: day(-3), status: "Confirmed", shirt: "M" }] : [],
-    history: demo ? [
-      { title: "Youth Month Fun Run", date: day(-120), venue: "Poblacion Plaza", status: "Attended" },
-      { title: "Barangay Assembly 2026 (Youth Sector)", date: day(-75), venue: "Barangay Hall", status: "Attended" },
-      { title: "First Aid Training", date: day(-45), venue: "Health Center", status: "Absent" }] : [],
-    apps: demo ? [{ ref: "AP-1008", pid: "p1", date: day(-9), stage: 2 }] : [],
-    joined: [], surveys: [],
-    notifs: demo ? [
-      { id: "n1", icon: "calendar-check", text: "You're confirmed for Youth Sports League Opening.", date: day(-3), read: false, href: "activities-events.html#registrations" },
-      { id: "n2", icon: "message-square", text: "The SK replied to your feedback “Thank you for the scholarship forum”.", date: day(-11), read: false, href: "my-submissions.html" },
-      { id: "n3", icon: "megaphone", text: "SK Educational Assistance is open for applications.", date: day(-14), read: false, href: "youth-programs.html#available" },
-      { id: "n4", icon: "badge-check", text: "Your account was verified by the SK office.", date: day(-20), read: true, href: "account-verification.html" }
-    ] : [{ id: "n0", icon: "hand-heart", text: "Welcome to the Resident Portal. Verify your account to apply for programs.", date: day(0), read: false, href: "account-verification.html" }]
-  });
-  let db = null;
-  try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* ignore */ }
-  if (!db) { db = seed(); save(); }
-  if (N && db.notifs && db.notifs.length) { N.importLegacy(me.email, db.notifs); db.notifs = []; save(); }   // move old notifications into the shared inbox
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* ignore */ } }
-  const ref = (p) => p + "-" + ++db.seq;
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* ignore */ }
+  /* Only the send queue for submissions is kept in this browser. Everything else is read live from Firestore. */
+  let db = {
+    subs: stored && Array.isArray(stored.subs) ? stored.subs : [],
+    profile: { name: me.name || "", email: me.email, phone: me.phone || "", birthdate: me.birthdate || "", sex: me.sex || "", purok: me.purok || "", address: "", occupation: "" },
+    verif: { status: me.verified ? "Verified" : "Unverified", idType: "", idNo: "", note: "", rejected: false },
+    regs: [], history: [], apps: [], joined: [], surveys: []
+  };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ subs: db.subs })); } catch (e) { /* ignore */ } }
+  const ref = (p) => p + "-" + Date.now().toString(36).toUpperCase().slice(-6);   // unique across devices
   /* ---------- Notifications: every transaction goes through notify() ----------
      notify(text, icon, href, type, adminText) tells THIS resident, and (when adminText is given) also drops an alert in the SK admin inbox. */
-  const ADMIN_PAGE = { submission: "feedback-management.html", verify: "dashboard.html", registration: "dashboard.html", application: "dashboard.html", vote: "dashboard.html", account: "dashboard.html" };
+  const ADMIN_PAGE = { submission: "feedback-management.html", event: "event-registrations.html", program: "program-applications.html", account: "verification-requests.html", vote: "voting-management.html" };
   const notify = (text, icon, href, type, adminText) => {
     if (!N) return;
     N.push(me.email, { text, icon, href, type: type || "general" });
@@ -96,7 +72,7 @@
   };
 
   /* ---------- Small view helpers ---------- */
-  const TONE = { Verified: "ok", Confirmed: "ok", Attended: "ok", Resolved: "ok", Approved: "ok", Received: "info", Submitted: "info", "In review": "warn", "Pending review": "warn", Waitlisted: "warn", Unverified: "warn", "Document check": "warn", Evaluation: "warn", Cancelled: "bad", Withdrawn: "bad", Absent: "bad", "Not approved": "bad" };
+  const TONE = { Verified: "ok", Confirmed: "ok", Attended: "ok", Resolved: "ok", Approved: "ok", Received: "info", Submitted: "info", "In review": "warn", "Pending review": "warn", Waitlisted: "warn", Unverified: "warn", "Document check": "warn", Evaluation: "warn", Cancelled: "bad", Withdrawn: "bad", Absent: "bad", Declined: "bad", Rejected: "bad", Closed: "plain", "Not approved": "bad" };
   const badge = (s) => `<span class="badge ${TONE[s] || "plain"}">${esc(s)}</span>`;
   let uid = 0;
   const fld = (name, label, o = {}) => {
@@ -118,7 +94,7 @@
   const goto = (id, label, icon) => ({ id, label, icon });
 
   const myReg = (eid) => db.regs.find((r) => r.eid === eid && r.status !== "Cancelled");
-  const slotsLeft = (e) => Math.max(0, e.cap - e.taken - (myReg(e.id) ? 1 : 0));
+  const slotsLeft = (e) => Math.max(0, e.cap - (SEATS[e.id] || 0));
   const appStatus = (a) => (a.withdrawn ? "Withdrawn" : a.stage >= 3 ? a.result || "Approved" : STAGES[a.stage]);
   const unread = () => (N ? N.unread(me.email, "resident") : 0);
   const inbox = () => (N ? N.list(me.email, "resident") : []);
@@ -129,14 +105,14 @@
     const rows = nfilter(inbox());
     return rows.length ? rows.map((n) => `<div class="n-row" style="display:flex;align-items:center;gap:6px"><button class="n-item ${n.read ? "" : "unread"}" style="flex:1;min-width:0" data-do="read:${n.id}"><span class="ic"><i data-lucide="${esc(n.icon)}"></i></span><span><b>${esc(n.text)}</b><small>${esc(N.ago(n.at))}</small></span></button><span class="row-actions"><button class="icon-act" data-do="toggleRead:${n.id}" title="${n.read ? "Mark as unread" : "Mark as read"}" aria-label="${n.read ? "Mark as unread" : "Mark as read"}"><i data-lucide="${n.read ? "mail" : "mail-open"}"></i></button><button class="icon-act" data-do="delNotif:${n.id}" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button></span></div>`).join("") : empty("bell", nview.f === "all" ? "You're all caught up" : "Nothing here", nview.f === "all" ? "New updates will show here." : "No notifications match this filter.");
   };
-  const progName = (id) => (PROGRAMS.find((p) => p.id === id) || {}).name || id;
+  const progName = (id) => (ALLPROG.find((p) => p.id === id) || {}).name || id;
 
   const eventCard = (e) => {
     const mine = myReg(e.id), l = slotsLeft(e);
     return `<article class="tile"><div class="tile-top"><div class="date-chip"><small>${mon(e.date)}</small><b>${+e.date.slice(8)}</b></div><div><h3>${esc(e.title)}</h3><span class="badge plain">${e.cat}</span></div></div>
       <ul class="meta"><li><i data-lucide="clock"></i>${e.time}</li><li><i data-lucide="map-pin"></i>${esc(e.venue)}</li><li><i data-lucide="users"></i>${l ? l + " slots left" : "Full. Waitlist open"}</li></ul>
       <div class="progress-bar"><span style="width:${Math.min(100, ((e.cap - l) / e.cap) * 100)}%"></span></div>
-      <div class="tile-foot">${mine ? badge(mine.status) : `<button class="btn dark sm" data-do="goRegister:${e.id}"><i data-lucide="calendar-plus"></i>${l ? "Register" : "Join waitlist"}</button>`}</div></article>`;
+      <div class="tile-foot">${mine ? badge(mine.status) : e.closed ? badge("Closed") : `<button class="btn dark sm" data-do="goRegister:${e.id}"><i data-lucide="calendar-plus"></i>${l ? "Register" : "Join waitlist"}</button>`}</div></article>`;
   };
 
   /* ---------- Pages ---------- */
@@ -144,7 +120,7 @@
     dashboard() {
       const h = new Date().getHours(), hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
       const first = me.name.split(" ")[0];
-      const upcoming = db.regs.filter((r) => r.status !== "Cancelled").map((r) => ({ r, e: EVENTS.find((x) => x.id === r.eid) })).filter((x) => x.e).sort((a, b) => a.e.date.localeCompare(b.e.date));
+      const upcoming = db.regs.filter((r) => r.status !== "Cancelled").map((r) => ({ r, e: ALLEV.find((x) => x.id === r.eid) })).filter((x) => x.e).sort((a, b) => a.e.date.localeCompare(b.e.date));
       const open = db.subs.filter((s) => s.status === "Received" || s.status === "In review").length;
       const active = db.apps.filter((a) => !a.withdrawn && a.stage < 3).length;
       return banner(`${hi}, ${esc(first)}`, "Here's what's happening with your youth activities in Brgy. Poblacion.",
@@ -180,8 +156,8 @@
       return banner("Account Verification", "Confirm you live in Brgy. Poblacion to unlock program applications and event slots.") +
         panel("Verification status", "badge-check", `<ol class="steps" style="--n:3">${steps}</ol>`, badge(st)) +
         (st === "Verified" ? `<div class="notice ok" style="margin-top:20px"><i data-lucide="circle-check"></i><span>Your account is verified. Nothing else is needed.</span></div>`
-          : st === "Pending review" ? `<div class="notice" style="margin-top:20px"><i data-lucide="clock"></i><span>We received your ${esc(db.verif.idType)}. Reviews usually take up to 2 working days.</span><button class="btn ghost sm" data-do="demoApprove">Simulate approval (demo)</button></div>`
-          : `<div style="margin-top:20px">${panel("Submit your ID", "id-card", `<form data-form="verify"><div class="form-grid">${fld("idType", "ID type", { type: "select", opts: ["PhilSys National ID", "Student ID", "Driver's License", "Voter's ID", "Barangay ID", "Passport"], req: 1 })}${fld("idNo", "ID number", { req: 1 })}</div>${drop("idPhoto", "Click to upload a clear photo of your ID", 1)}${drop("proof", "Proof of residency (optional): utility bill or barangay certificate")}<div class="actions"><button class="btn dark" type="submit"><i data-lucide="send"></i>Submit for review</button></div></form>`)}</div>`);
+          : st === "Pending review" ? `<div class="notice" style="margin-top:20px"><i data-lucide="clock"></i><span>We received your ${esc(db.verif.idType)}. Reviews usually take up to 2 working days.</span></div>`
+          : `${db.verif.rejected ? `<div class="notice" style="margin-top:20px"><i data-lucide="circle-alert"></i><span>The SK office couldn't verify your last ID${db.verif.note ? ": " + esc(db.verif.note) : "."} Please submit it again.</span></div>` : ""}<div style="margin-top:20px">${panel("Submit your ID", "id-card", `<form data-form="verify"><div class="form-grid">${fld("idType", "ID type", { type: "select", opts: ["PhilSys National ID", "Student ID", "Driver's License", "Voter's ID", "Barangay ID", "Passport"], req: 1 })}${fld("idNo", "ID number", { req: 1 })}</div>${drop("idPhoto", "Click to upload a clear photo of your ID", 1)}${drop("proof", "Proof of residency (optional): utility bill or barangay certificate")}<div class="actions"><button class="btn dark" type="submit"><i data-lucide="send"></i>Submit for review</button></div></form>`)}</div>`);
     },
 
     "community-participation"() {
@@ -200,10 +176,10 @@
     },
 
     "activities-events"() {
-      const regRows = db.regs.map((r, i) => ({ r, i, e: EVENTS.find((x) => x.id === r.eid) })).filter((x) => x.e);
+      const regRows = db.regs.map((r, i) => ({ r, i, e: ALLEV.find((x) => x.id === r.eid) })).filter((x) => x.e);
       return { banner: banner("Activities and Events", "See what's coming up, reserve your slot and keep track of what you've joined."), tabs: [
         { ...goto("upcoming", "Upcoming Activities", "calendar-days"), html: `<div class="cards">${EVENTS.map(eventCard).join("")}</div>` },
-        { ...goto("register", "Event Registration", "calendar-plus"), html: panel("Register for an activity", "calendar-plus", `<form data-form="register"><div class="form-grid">${fld("event", "Activity", { type: "select", req: 1, ph: "Choose an activity", opts: EVENTS.map((e) => [e.id, `${e.title} · ${fdate(e.date)}`]) })}${fld("phone", "Contact number", { req: 1, value: db.profile.phone })}${fld("shirt", "Shirt size", { type: "select", opts: ["XS", "S", "M", "L", "XL"], value: "M" })}${fld("note", "Notes for the organizers (optional)", { full: 1 })}</div><div class="actions"><button class="btn dark" type="submit"><i data-lucide="ticket"></i>Confirm registration</button></div></form>`) },
+        { ...goto("register", "Event Registration", "calendar-plus"), html: panel("Register for an activity", "calendar-plus", `<form data-form="register"><div class="form-grid">${fld("event", "Activity", { type: "select", req: 1, ph: "Choose an activity", opts: EVENTS.filter((e) => !e.closed).map((e) => [e.id, `${e.title} · ${fdate(e.date)}`]) })}${fld("phone", "Contact number", { req: 1, value: db.profile.phone })}${fld("shirt", "Shirt size", { type: "select", opts: ["XS", "S", "M", "L", "XL"], value: "M" })}${fld("note", "Notes for the organizers (optional)", { full: 1 })}</div><div class="actions"><button class="btn dark" type="submit"><i data-lucide="ticket"></i>Confirm registration</button></div></form>`) },
         { ...goto("registrations", "My Registrations", "ticket"), html: panel("My registrations", "ticket", regRows.length ? tbl(["Activity", "Date", "Venue", "Status", ""], regRows.map(({ r, i, e }) => `<tr><td><b>${esc(e.title)}</b></td><td>${fdate(e.date)} · ${e.time}</td><td>${esc(e.venue)}</td><td>${badge(r.status)}</td><td class="row-actions">${r.status !== "Cancelled" ? `<button class="icon-act danger" data-do="cancelReg:${i}" title="Cancel registration" aria-label="Cancel registration"><i data-lucide="x"></i></button>` : ""}</td></tr>`).join("")) : empty("ticket", "No registrations yet", "Choose an activity under Upcoming Activities.")) },
         { ...goto("history", "Event History", "history"), html: panel("Events you joined", "history", db.history.length ? tbl(["Activity", "Date", "Venue", "Attendance", ""], db.history.map((h, i) => `<tr><td><b>${esc(h.title)}</b></td><td>${fdate(h.date)}</td><td>${esc(h.venue)}</td><td>${badge(h.status)}</td><td class="row-actions">${h.status === "Attended" ? `<button class="icon-act" data-do="cert:${i}" title="Download certificate" aria-label="Download certificate"><i data-lucide="download"></i></button>` : ""}</td></tr>`).join("")) : empty("history", "No past events yet", "Events you attend will be listed here.")) }
       ] };
@@ -223,15 +199,14 @@
     "youth-organizations"() {
       const inq = db.subs.filter((s) => s.type === "Inquiry");
       return { banner: banner("Youth Organizations", "Find a youth group in Brgy. Poblacion, or ask how to register your own."), tabs: [
-        { ...goto("directory", "Organization Directory", "building-2"), html: `<div class="filters"><input id="org-q" type="search" placeholder="Search by name or focus" aria-label="Search organizations"></div><div class="cards" id="org-cards">${ORGS.map((o) => `<article class="tile" data-text="${esc((o.name + " " + o.focus).toLowerCase())}"><div class="tile-top"><div><h3>${o.name}</h3><span class="badge plain">${o.focus}</span></div></div><ul class="meta"><li><i data-lucide="users"></i>${o.members} members</li><li><i data-lucide="user-round"></i>Adviser: ${o.adviser}</li><li><i data-lucide="mail"></i>${o.contact}</li></ul><div class="tile-foot"><button class="btn dark sm" data-do="goInquire:${o.id}">Send inquiry</button></div></article>`).join("")}</div>` },
+        { ...goto("directory", "Organization Directory", "building-2"), html: `<div class="filters"><input id="org-q" type="search" placeholder="Search by name or focus" aria-label="Search organizations"></div><div class="cards" id="org-cards">${ORGS.map((o) => `<article class="tile" data-text="${esc((o.name + " " + o.focus).toLowerCase())}"><div class="tile-top"><div><h3>${o.name}</h3><span class="badge plain">${o.focus}</span></div></div><ul class="meta"><li><i data-lucide="user-round"></i>Contact: ${o.adviser}</li>${o.contact ? `<li><i data-lucide="mail"></i>${o.contact}</li>` : ""}${o.address ? `<li><i data-lucide="map-pin"></i>${o.address}</li>` : ""}</ul><div class="tile-foot"><button class="btn dark sm" data-do="goInquire:${o.id}">Send inquiry</button></div></article>`).join("")}</div>` },
         { ...goto("inquiries", "Registration Inquiries", "mail"), html: panel("Send an inquiry", "mail", `<form data-form="inquiry"><div class="form-grid">${fld("org", "Organization", { type: "select", opts: ORGS.map((o) => o.name).concat(["Register a new youth organization"]) })}${fld("subject", "Subject", { req: 1 })}${fld("message", "Message", { type: "textarea", req: 1, full: 1 })}</div><div class="actions"><button class="btn dark" type="submit"><i data-lucide="send"></i>Send inquiry</button></div></form>`) +
           `<div style="margin-top:20px">${panel("My inquiries", "inbox", inq.length ? tbl(["Reference", "Organization", "Subject", "Date", "Status"], inq.map((s) => `<tr><td><b>${s.ref}</b></td><td>${esc(s.meta)}</td><td>${esc(s.subject)}</td><td>${fdate(s.date)}</td><td>${badge(s.status)}</td></tr>`).join("")) : empty("mail", "No inquiries yet", "Your questions to organizations will be listed here."))}</div>` }
       ] };
     },
 
     "voting-station"() {
-      if (!window.SKVotes) return banner("Voting Station", "Voting is unavailable right now. Please reload the page.");
-      const verified = db.verif.status === "Verified";
+        const verified = db.verif.status === "Verified";
       const polls = SKVotes.list(), openPolls = polls.filter((p) => SKVotes.isOpen(p));
       const mine = (p) => SKVotes.myVote(p.id, me.email);
       const optName = (p, id) => ((p.options.find((o) => o.id === id)) || {}).label || "";
@@ -290,7 +265,7 @@
     const s = { ref: ref(pre), type, subject, body, meta, date: day(0), status: "Received" };
     db.subs.unshift(s);
     notify(`${type} received: ${subject}. Reference ${s.ref}.`, "inbox", "my-submissions.html", "submission", `new ${type.toLowerCase()} “${subject}” (${s.ref})`);
-    save(); pushSubs(); toast(`${type} sent. Your reference is ${s.ref}.`); draw();
+    save(); pushSubs(); draw(); ok(`${type} sent`, `Your reference number is ${s.ref}. You can follow it under My Submissions.`);
   }
 
   /* ---------- Form handlers ---------- */
@@ -298,93 +273,208 @@
     feedback: (d) => submit("Feedback", "FB", d.subject, d.message, `${d.topic} · rated ${d.rating}/5`),
     suggestion: (d) => submit("Suggestion", "SG", d.title, d.details, d.category),
     complaint: (d) => submit("Complaint", "CP", d.subject, d.details, [d.category, d.where, d.anon ? "name withheld" : ""].filter(Boolean).join(" · ")),
-    consult: (d) => { const c = CONSULTS.find((x) => x.id === d.cid); submit("Consultation", "YC", "Views on: " + c.title, d.views, c.title); },
-    survey: (d) => { const s = SURVEYS.find((x) => x.id === d.sid); db.surveys.push(s.id); submit("Survey", "SV", s.title, s.qs.map((q, i) => `${q.q}\n→ ${d["q" + i]}`).join("\n\n"), "Survey responses"); },
+    consult: (d) => { const c = CONSULTS.find((x) => x.id === d.cid); if (!c) return warn("Choose a consultation first.", "Pick a consultation"); submit("Consultation", "YC", "Views on: " + c.title, d.views, c.title); },
+    survey: (d) => {
+      const sv = SURVEYS.find((x) => x.id === d.sid);
+      if (!sv) return oops("That survey is no longer open.", "Survey closed");
+      if (db.surveys.includes(sv.id)) return warn("You already answered this survey. Thank you!", "Already submitted");
+      const answers = sv.qs.map((q, i) => ({ q: q.q, a: d["q" + i] || "" }));
+      if (answers.some((a) => !a.a)) return warn("Please answer every question before you submit.", "Almost there");
+      cloud(({ F, DB, user }) => F.setDoc(F.doc(DB, "SurveyResponses", sv.id + "__" + user.uid), { sid: sv.id, surveyTitle: sv.title, uid: user.uid, email: me.email.toLowerCase(), name: me.name, answers, createdAt: F.serverTimestamp() })
+        .then(() => { notify(`Your answers to “${sv.title}” were recorded. Thank you!`, "clipboard-check", "community-participation.html#surveys", "submission"); ok("Survey submitted", `Thank you for answering “${sv.title}”.`); })
+        .catch((e) => fail(e, "Couldn't submit your survey")));
+    },
     inquiry: (d) => submit("Inquiry", "IQ", d.subject, d.message, d.org),
     box: (d) => submit(d.kind, d.kind === "Suggestion" ? "SG" : "FB", d.subject, d.message, `Feedback box · ${d.topic}`),
     vote(d) {
-      if (!window.SKVotes) return toast("Voting is unavailable right now.");
-      if (db.verif.status !== "Verified") return toast("Verify your account first to vote.");
-      const poll = SKVotes.get(d.pid), r = SKVotes.vote(d.pid, me.email, d.opt);
-      if (!r.ok) return toast(r.error);
-      const pick = poll.options.find((o) => o.id === d.opt).label;
-      notify(`Your vote in “${poll.title}” was ${r.changed ? "changed to" : "recorded:"} ${pick}.`, "vote", "voting-station.html#results", "vote");
-      save(); toast(r.changed ? "Vote updated." : "Vote recorded. Thank you!"); location.hash = "results"; draw();
+      if (db.verif.status !== "Verified") return warn("Only verified residents can vote. Verify your account first.", "Verification needed");
+      const poll = SKVotes.get(d.pid);
+      if (!poll || !SKVotes.isOpen(poll)) return warn("Voting for this poll has closed.", "Poll closed");
+      if (!d.opt) return warn("Choose one option to vote.", "Pick an option");
+      const had = SKVotes.myVote(poll.id);
+      if (had === d.opt) return warn("That is already your vote.", "No change");
+      const pick = (poll.options.find((o) => o.id === d.opt) || {}).label || "";
+      cloud(({ F, DB, user }) => {
+        const r = F.doc(DB, "Votes", poll.id + "__" + user.uid);
+        (had ? F.updateDoc(r, { optionId: d.opt, updatedAt: F.serverTimestamp() }) : F.setDoc(r, { pid: poll.id, uid: user.uid, optionId: d.opt, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() }))
+          .then(() => { notify(`Your vote in “${poll.title}” was ${had ? "changed to" : "recorded:"} ${pick}.`, "vote", "voting-station.html#results", "vote"); location.hash = "results"; ok(had ? "Vote updated" : "Vote recorded", `You voted for “${pick}”. Thank you!`); })
+          .catch((e) => fail(e, "Couldn't record your vote"));
+      });
     },
     register(d) {
-      const e = EVENTS.find((x) => x.id === d.event);
-      if (myReg(e.id)) return toast("You're already registered for this activity.");
-      const full = slotsLeft(e) === 0;
-      db.regs.unshift({ eid: e.id, date: day(0), status: full ? "Waitlisted" : "Confirmed", shirt: d.shirt, phone: d.phone });
-      notify(`${full ? "You're on the waitlist for" : "You're confirmed for"} ${e.title}.`, "calendar-check", "activities-events.html#registrations", "event", `${full ? "joined the waitlist for" : "registered for"} ${e.title}`);
-      save(); toast(full ? "Added to the waitlist." : "Registration confirmed."); location.hash = "registrations"; draw();
+      const e = ALLEV.find((x) => x.id === d.event);
+      if (!e) return warn("Choose an activity first.", "Pick an activity");
+      if (db.verif.status !== "Verified") return warn("Only verified residents can register for activities. Verify your account first.", "Verification needed");
+      if (e.status === "Cancelled" || e.closed) return warn("Sign-ups for this activity are closed.", "Registration closed");
+      if (e.date < day(0)) return warn("This activity already took place.", "Too late");
+      if (myReg(e.id)) return warn("You're already registered for this activity.", "Already registered");
+      const full = slotsLeft(e) === 0, status = full ? "Waitlisted" : "Confirmed", prior = db.regs.find((r) => r.eid === e.id);
+      cloud(({ F, DB, user }) => {
+        const id = e.id + "__" + user.uid, regRef = F.doc(DB, "EventRegistrations", id), batch = F.writeBatch(DB);
+        const extra = { phone: String(d.phone || "").slice(0, 30), shirt: String(d.shirt || "").slice(0, 5), note: String(d.note || "").slice(0, 300) };
+        if (prior) batch.update(regRef, { status, ...extra, updatedAt: F.serverTimestamp() });
+        else batch.set(regRef, { eid: e.id, eventTitle: e.title, uid: user.uid, email: me.email.toLowerCase(), name: me.name, ...extra, status, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() });
+        if (!full) batch.set(F.doc(DB, "EventSeats", id), { eid: e.id, uid: user.uid, createdAt: F.serverTimestamp() });
+        batch.commit().then(() => {
+          notify(`${full ? "You're on the waitlist for" : "You're confirmed for"} ${e.title}.`, "calendar-check", "activities-events.html#registrations", "event", `${full ? "joined the waitlist for" : "registered for"} ${e.title}`);
+          location.hash = "registrations";
+          ok(full ? "Added to the waitlist" : "Registration confirmed", full ? `${e.title} is full. We'll tell you if a slot opens.` : `You're in for ${e.title} on ${fdate(e.date)}.`);
+        }).catch((err) => fail(err, "Couldn't register you"));
+      });
     },
-    apply(d) {
-      if (db.apps.some((a) => a.pid === d.pid && !a.withdrawn)) return toast("You already have an application for this program.");
-      const a = { ref: ref("AP"), pid: d.pid, date: day(0), stage: 0 };
-      db.apps.unshift(a);
-      notify(`Application ${a.ref} for ${progName(d.pid)} was submitted.`, "file-check", "youth-programs.html#tracking", "program", `submitted application ${a.ref} for ${progName(d.pid)}`);
-      save(); toast(`Application submitted. Reference ${a.ref}.`); location.hash = "tracking"; draw();
+    apply(d, f) {
+      const p = ALLPROG.find((x) => x.id === d.pid);
+      if (!p) return warn("Choose a program first.", "Pick a program");
+      if (db.verif.status !== "Verified") return warn("Only verified residents can apply. Verify your account first.", "Verification needed");
+      if (p.status !== "Open" || (p.deadline && p.deadline < day(0))) return warn("Applications for this program are closed.", "Applications closed");
+      if (db.apps.some((a) => a.pid === p.id && !a.withdrawn)) return warn("You already have an application for this program. Check Application Tracking.", "Already applied");
+      const files = $$("input[type=file]", f).flatMap((i) => Array.from(i.files)).map((x) => ({ name: x.name.slice(0, 120), size: x.size })).slice(0, 10);
+      const refNo = "AP-" + Date.now().toString(36).toUpperCase().slice(-6);
+      cloud(({ F, DB, user }) => F.addDoc(F.collection(DB, "ProgramApplications"), { ref: refNo, pid: p.id, programName: p.name, uid: user.uid, email: me.email.toLowerCase(), name: me.name, reason: String(d.reason || "").slice(0, 1500), docs: files, stage: 0, result: "", withdrawn: false, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() })
+        .then(() => { notify(`Application ${refNo} for ${p.name} was submitted.`, "file-check", "youth-programs.html#tracking", "program", `submitted application ${refNo} for ${p.name}`); location.hash = "tracking"; ok("Application submitted", `Your reference number is ${refNo}. Follow it under Application Tracking.`); })
+        .catch((e) => fail(e, "Couldn't submit your application")));
     },
     profile(d) {
-      Object.assign(db.profile, { name: d.name, phone: d.phone, birthdate: d.birthdate, sex: d.sex, purok: d.purok, address: d.address, occupation: d.occupation });
-      save(); if (window.SKAuth) SKAuth.update({ name: d.name, phone: d.phone, purok: d.purok });
-      $$("[data-user=name]").forEach((n) => (n.textContent = d.name));
-      notify("Your profile was updated.", "user-round-check", "my-profile.html", "account");
-      toast("Profile saved."); draw();
+      const name = String(d.name || "").trim();
+      if (name.length < 2) return warn("Please enter your full name.", "Name needed");
+      if (d.phone && !/^[0-9+()\-\s]{7,20}$/.test(d.phone)) return warn("That mobile number doesn't look right.", "Check your number");
+      if (d.birthdate && d.birthdate > day(0)) return warn("Your birthdate can't be in the future.", "Check your birthdate");
+      const patch = { name, phone: d.phone || "", birthdate: d.birthdate || "", sex: d.sex || "", purok: d.purok || "", address: String(d.address || "").slice(0, 200), occupation: String(d.occupation || "").slice(0, 120) };
+      cloud(({ F, DB, user }) => F.updateDoc(F.doc(DB, "Users", user.uid), { ...patch, updatedAt: F.serverTimestamp(), updatedBy: user.uid })
+        .then(() => {
+          Object.assign(db.profile, patch); me.name = name; if (window.SKAuth) SKAuth.update({ name, phone: patch.phone, purok: patch.purok });
+          $$("[data-user=name]").forEach((n) => (n.textContent = name));
+          notify("Your profile was updated.", "user-round-check", "my-profile.html", "account"); draw(); ok("Profile saved", "Your details were updated.");
+        }).catch((e) => fail(e, "Couldn't save your profile")));
     },
-    verify(d) {
-      db.verif = { status: "Pending review", idType: d.idType, idNo: d.idNo };
-      notify("Your ID was submitted. The SK office will review it within 2 working days.", "badge-check", "account-verification.html", "account", `submitted an ID for verification (${d.idType})`);
-      save(); toast("Submitted for review."); draw();
+    async verify(d, f) {
+      const input = f.querySelector("input[name=idPhoto]"), file = input && input.files && input.files[0];
+      if (!file) return warn("Please attach a clear photo of your ID.", "ID photo needed");
+      let photo;
+      try { photo = await imgData(file, 1100, 0.72); if (photo.length > 380000) photo = await imgData(file, 800, 0.6); }
+      catch (e) { return oops(e.message, "Check your photo"); }
+      if (photo.length > 390000) return oops("That photo is too large even after shrinking it. Try a smaller picture.", "Photo too large");
+      cloud(({ F, DB, user }) => {
+        const r = F.doc(DB, "Verifications", user.uid), base = { idType: d.idType, idNo: String(d.idNo || "").trim().slice(0, 60), idPhoto: photo, status: "Pending", note: "", updatedAt: F.serverTimestamp() };
+        const op = vdoc && vdoc.status === "Rejected" ? F.updateDoc(r, base) : F.setDoc(r, { uid: user.uid, email: me.email.toLowerCase(), name: me.name, ...base, createdAt: F.serverTimestamp() });
+        op.then(() => { notify("Your ID was submitted. The SK office will review it within 2 working days.", "badge-check", "account-verification.html", "account", `submitted an ID for verification (${d.idType})`); ok("Submitted for review", "The SK office usually replies within 2 working days."); })
+          .catch((e) => fail(e, "Couldn't submit your ID"));
+      });
     }
   };
 
-  /* ---------- Profile photo: crop to a square, shrink, store ---------- */
-  function savePhoto(file) {
-    if (!window.SKAuth) return toast("Photos can't be saved right now.");
-    if (!/^image\//.test(file.type)) return toast("Please choose an image file (JPG or PNG).");
-    if (file.size > 5 * 1024 * 1024) return toast("That image is over 5 MB. Please choose a smaller one.");
-    const fr = new FileReader();
-    fr.onerror = () => toast("Couldn't read that image.");
-    fr.onload = () => {
-      const img = new Image();
-      img.onerror = () => toast("That file doesn't look like a valid image.");
+  /* A photo (ID or similar) shrunk to a JPEG data-URL so it fits in a Firestore document */
+  function imgData(file, max, q) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error("Please upload your ID as a photo (JPG, PNG or WebP), not a PDF."));
+      if (file.size > 12 * 1024 * 1024) return reject(new Error("That file is over 12 MB. Please choose a smaller photo."));
+      const url = URL.createObjectURL(file), img = new Image();
       img.onload = () => {
-        const size = 256, c = document.createElement("canvas"); c.width = c.height = size;
-        const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2;
-        c.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        if (SKAuth.setPhoto(c.toDataURL("image/jpeg", 0.85))) { notify("Your profile photo was updated.", "image", "my-profile.html", "account"); toast("Profile photo updated."); draw(); }
-        else toast("Couldn't save the photo. Browser storage may be full.");
+        const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", q));
       };
-      img.src = fr.result;
-    };
-    fr.readAsDataURL(file);
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file doesn't look like a valid image.")); };
+      img.src = url;
+    });
+  }
+  function squarePhoto(file, size) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error("Please choose a JPG, PNG or WebP image."));
+      if (file.size > 5 * 1024 * 1024) return reject(new Error("That image is over 5 MB. Please choose a smaller one."));
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas"); c.width = c.height = size;
+        const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2, g = c.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, size, size); g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file doesn't look like a valid image.")); };
+      img.src = url;
+    });
+  }
+
+  /* ---------- Profile photo: crop to a square, shrink, store ---------- */
+  function savePhotoCloud(url, done) {
+    cloud(({ F, DB, user }) => F.updateDoc(F.doc(DB, "Users", user.uid), { photoURL: url, updatedAt: F.serverTimestamp(), updatedBy: user.uid })
+      .then(() => done && done()).catch((e) => fail(e, "Couldn't save the photo")));
+  }
+  async function savePhoto(file) {
+    let url;
+    try { url = await squarePhoto(file, 256); } catch (e) { return oops(e.message, "Check your photo"); }
+    savePhotoCloud(url, () => { if (window.SKAuth) SKAuth.setPhoto(url); notify("Your profile photo was updated.", "image", "my-profile.html", "account"); draw(); ok("Profile photo updated", "Your new photo now shows in the header too."); });
   }
 
   /* ---------- Button actions ---------- */
   const jump = (hash, field, value) => { location.hash = hash; const el = field && $(field); if (el) { el.value = value; el.focus({ preventScroll: true }); } };
+  function printCertificate(h) {
+    if (!h || h.status !== "Attended") return;
+    const w = window.open("", "_blank");
+    if (!w) return warn("Please allow pop-ups for this site so we can open your certificate.", "Pop-up blocked");
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Certificate of Participation</title><style>@page{size:landscape;margin:0}body{margin:0;font-family:Georgia,serif;color:#1d2b12;display:grid;place-items:center;min-height:100vh;background:#fff}.c{box-sizing:border-box;width:94vw;max-width:1000px;border:10px double #225808;padding:56px 40px;text-align:center}h1{margin:6px 0;font-size:40px;color:#225808}p{margin:10px 0;font-size:18px}.n{font-size:36px;margin:22px 0;border-bottom:2px solid #225808;display:inline-block;padding:0 30px 6px}small{color:#56664a}</style></head><body><div class="c"><small>Sangguniang Kabataan</small><h1>Certificate of Participation</h1><p>This certifies that</p><div class="n">${esc(me.name)}</div><p>attended <b>${esc(h.title)}</b><br>held on ${esc(fdate(h.date))}${h.venue ? " at " + esc(h.venue) : ""}.</p><p><small>Issued ${esc(fdate(day(0)))} through the SK Project Monitor Resident Portal.</small></p></div><script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
+    w.document.close();
+  }
   const ACT = {
     goRegister: (id) => jump("register", "#pane-register select[name=event]", id),
     goApply: (id) => jump("applications", "#pane-applications select[name=pid]", id),
     goReq: (id) => { jump("requirements"); const d = $("#req-" + id); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } },
     goInquire: (id) => jump("inquiries", "#pane-inquiries select[name=org]", (ORGS.find((o) => o.id === id) || {}).name),
-    join: (id) => { db.joined.push(id); const c = CONSULTS.find((x) => x.id === id); notify(`You joined the consultation “${c.title}”.`, "users-round", "community-participation.html#consultations", "submission", `joined the consultation “${c.title}”`); save(); toast("You're in. See you there."); draw(); },
-    leave: (id) => { db.joined = db.joined.filter((x) => x !== id); const c = CONSULTS.find((x) => x.id === id); if (c) notify(`You cancelled your spot in “${c.title}”.`, "user-round-x", "community-participation.html#consultations", "submission"); save(); toast("Consultation spot cancelled."); draw(); },
-    cancelReg: (i) => { const r = db.regs[+i], e = EVENTS.find((x) => x.id === r.eid); if (!confirm(`Cancel your registration for “${e.title}”?`)) return; r.status = "Cancelled"; notify(`You cancelled your registration for ${e.title}.`, "calendar-x", "activities-events.html#registrations", "event", `cancelled registration for ${e.title}`); save(); toast("Registration cancelled."); draw(); },
-    removePhoto: () => { if (window.SKAuth) SKAuth.setPhoto(""); toast("Profile photo removed."); draw(); },
-    cert: (i) => toast(`Preparing certificate for “${db.history[+i].title}” (demo).`),
-    withdrawApp: (i) => { const a = db.apps[+i]; if (!confirm(`Withdraw application ${a.ref}?`)) return; a.withdrawn = true; notify(`You withdrew application ${a.ref} for ${progName(a.pid)}.`, "file-x", "youth-programs.html#tracking", "program", `withdrew application ${a.ref} for ${progName(a.pid)}`); save(); toast("Application withdrawn."); draw(); },
-    withdraw: (r) => { const s = db.subs.find((x) => x.ref === r); if (!confirm(`Withdraw ${s.ref}? The SK office will no longer act on it.`)) return; s.status = "Withdrawn"; if (N && !demo) N.cloudReady(({ F, DB }) => F.updateDoc(F.doc(DB, "Feedback", fid(s)), { status: "Withdrawn" }).catch((e) => console.warn("[resident] could not update", s.ref, e && e.code || e))); notify(`You withdrew ${s.ref}: ${s.subject}.`, "undo-2", "my-submissions.html", "submission", `withdrew ${s.ref} (${s.subject})`); save(); toast("Submission withdrawn."); draw(); },
+    join: (id) => {
+      const c = CONSULTS.find((x) => x.id === id); if (!c) return;
+      if (db.joined.includes(id)) return warn("You already joined this consultation.", "Already joined");
+      cloud(({ F, DB, user }) => F.setDoc(F.doc(DB, "ConsultationJoins", id + "__" + user.uid), { cid: id, title: c.title, uid: user.uid, email: me.email.toLowerCase(), name: me.name, createdAt: F.serverTimestamp() })
+        .then(() => { notify(`You joined the consultation “${c.title}”.`, "users-round", "community-participation.html#consultations", "submission", `joined the consultation “${c.title}”`); ok("You're in", `See you at “${c.title}” on ${fdate(c.date)}.`); })
+        .catch((e) => fail(e, "Couldn't join the consultation")));
+    },
+    leave: async (id) => {
+      const c = CONSULTS.find((x) => x.id === id) || {};
+      if (!(await ask("Cancel your spot?", `You'll no longer be listed for “${c.title || "this consultation"}”.`, "Yes, cancel my spot"))) return;
+      cloud(({ F, DB, user }) => F.deleteDoc(F.doc(DB, "ConsultationJoins", id + "__" + user.uid))
+        .then(() => { notify(`You cancelled your spot in “${c.title}”.`, "user-round-x", "community-participation.html#consultations", "submission"); ok("Spot cancelled", "You can join again any time before the consultation."); })
+        .catch((e) => fail(e, "Couldn't cancel")));
+    },
+    cancelReg: async (i) => {
+      const r = db.regs[+i], e = r && ALLEV.find((x) => x.id === r.eid); if (!r || !e) return;
+      if (!(await ask("Cancel your registration?", `You'll give up your ${r.status === "Waitlisted" ? "waitlist spot" : "slot"} for “${e.title}”.`, "Yes, cancel it"))) return;
+      cloud(({ F, DB, user }) => {
+        const b = F.writeBatch(DB);
+        b.update(F.doc(DB, "EventRegistrations", r.id), { status: "Cancelled", updatedAt: F.serverTimestamp() });
+        if (r.status === "Confirmed") b.delete(F.doc(DB, "EventSeats", r.eid + "__" + user.uid));
+        b.commit().then(() => { notify(`You cancelled your registration for ${e.title}.`, "calendar-x", "activities-events.html#registrations", "event", `cancelled registration for ${e.title}`); ok("Registration cancelled", `Your registration for “${e.title}” was cancelled.`); })
+          .catch((err) => fail(err, "Couldn't cancel"));
+      });
+    },
+    removePhoto: async () => {
+      if (!(await ask("Remove your profile photo?", "Your initials will show instead.", "Yes, remove it"))) return;
+      savePhotoCloud("", () => { if (window.SKAuth) SKAuth.setPhoto(""); draw(); ok("Photo removed", "Your profile photo was removed."); });
+    },
+    cert: (i) => printCertificate(db.history[+i]),
+    withdrawApp: async (i) => {
+      const a = db.apps[+i]; if (!a) return;
+      if (!(await ask(`Withdraw application ${a.ref}?`, "The SK office will stop reviewing it.", "Yes, withdraw it"))) return;
+      cloud(({ F, DB }) => F.updateDoc(F.doc(DB, "ProgramApplications", a.id), { withdrawn: true, updatedAt: F.serverTimestamp() })
+        .then(() => { notify(`You withdrew application ${a.ref} for ${progName(a.pid)}.`, "file-x", "youth-programs.html#tracking", "program", `withdrew application ${a.ref} for ${progName(a.pid)}`); ok("Application withdrawn", `${a.ref} was withdrawn.`); })
+        .catch((e) => fail(e, "Couldn't withdraw")));
+    },
+    withdraw: async (r) => {
+      const sb = db.subs.find((x) => x.ref === r); if (!sb) return;
+      if (!(await ask(`Withdraw ${sb.ref}?`, "The SK office will no longer act on it.", "Yes, withdraw it"))) return;
+      cloud(({ F, DB }) => F.updateDoc(F.doc(DB, "Feedback", fid(sb)), { status: "Withdrawn" })
+        .then(() => { sb.status = "Withdrawn"; save(); notify(`You withdrew ${sb.ref}: ${sb.subject}.`, "undo-2", "my-submissions.html", "submission", `withdrew ${sb.ref} (${sb.subject})`); draw(); ok("Submission withdrawn", `${sb.ref} was withdrawn.`); })
+        .catch((e) => fail(e, "Couldn't withdraw")));
+    },
     read: (id) => { const n = inbox().find((x) => x.id === id); if (!n) return; N.markRead(me.email, id, true); if (n.href) location.href = n.href; },
-    toggleRead: (id) => { const n = inbox().find((x) => x.id === id); if (n) N.markRead(me.email, id, !n.read); },
-    delNotif: (id) => N.remove(me.email, id),
-    clearNotifs: () => { if (!confirm("Delete all your notifications?")) return; N.clear(me.email, "resident"); toast("Notifications cleared."); },
+    toggleRead: (id) => { const n = inbox().find((x) => x.id === id); if (n) { N.markRead(me.email, id, !n.read); toast(n.read ? "Marked as unread." : "Marked as read."); } },
+    delNotif: (id) => { N.remove(me.email, id); toast("Notification removed."); },
+    clearNotifs: async () => {
+      if (!(await ask("Delete all your notifications?", "This only clears your own list.", "Yes, delete all"))) return;
+      N.clear(me.email, "resident"); toast("Notifications cleared.");
+    },
     readAll: () => { N.markAll(me.email, "resident"); toast("All notifications marked as read."); },
-    demoApprove: () => { db.verif.status = "Verified"; notify("Your account was verified by the SK office.", "badge-check", "account-verification.html", "account"); save(); toast("Account verified (demo)."); draw(); },
     view(r) {
-      const s = db.subs.find((x) => x.ref === r), dlg = $("#sub-dlg");
-      dlg.innerHTML = `<div class="dlg"><div><h3>${esc(s.subject)}</h3><span class="muted">${s.ref} · ${s.type} · ${fdate(s.date)}</span></div>${badge(s.status)}${s.meta ? `<span class="muted">${esc(s.meta)}</span>` : ""}<div class="box">${esc(s.body)}</div>${s.reply ? `<div><b>Reply from the SK office</b></div><div class="box reply">${esc(s.reply)}</div>` : `<p class="muted">No reply yet. The SK office usually answers within 5 working days.</p>`}<div class="actions"><button class="btn dark sm" data-do="close">Close</button></div></div>`;
+      const sb = db.subs.find((x) => x.ref === r), dlg = $("#sub-dlg"); if (!sb) return;
+      dlg.innerHTML = `<div class="dlg"><div><h3>${esc(sb.subject)}</h3><span class="muted">${sb.ref} · ${sb.type} · ${fdate(sb.date)}</span></div>${badge(sb.status)}${sb.meta ? `<span class="muted">${esc(sb.meta)}</span>` : ""}<div class="box">${esc(sb.body)}</div>${sb.reply ? `<div><b>Reply from the SK office</b></div><div class="box reply">${esc(sb.reply)}</div>` : `<p class="muted">No reply yet. The SK office usually answers within 5 working days.</p>`}<div class="actions"><button class="btn dark sm" data-do="close">Close</button></div></div>`;
       dlg.showModal();
     },
     close: () => $("#sub-dlg").close()
@@ -402,6 +492,7 @@
   /* ---------- Render + tabs + chrome sync ---------- */
   let curTab = "";
   function draw() {
+    dirty = false; pendingDraw = false;
     const p = PAGES[page] ? PAGES[page]() : "";
     const dlg = $("#sub-dlg") || Object.assign(document.body.appendChild(document.createElement("dialog")), { id: "sub-dlg" });
     if (typeof p === "string") app.innerHTML = p;
@@ -446,17 +537,17 @@
   const ymd = (t) => `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   const sending = new Set();   // refs being uploaded right now (kept in memory only)
   function pushSubs() {
-    if (!N || demo) return;
+    if (!N) return;
     N.cloudReady(({ F, DB }) => db.subs.filter((s) => !s.synced && !sending.has(s.ref)).forEach((s) => {
       sending.add(s.ref);
       const anon = /name withheld/.test(s.meta || ""), cat = CAT[s.type] || "Other";
       F.setDoc(F.doc(DB, "Feedback", fid(s)), { sender: (anon ? "Anonymous" : me.name).slice(0, 80), email: me.email.toLowerCase(), category: cat, type: s.type, ref: s.ref, subject: String(s.subject).slice(0, 150), message: String(s.body).slice(0, 2000), meta: String(s.meta || "").slice(0, 300), status: TO_ADMIN[s.status] || "Pending", source: "resident", createdAt: F.serverTimestamp() })
         .then(() => { s.synced = true; sending.delete(s.ref); save(); })
-        .catch((e) => { sending.delete(s.ref); console.warn("[resident] could not send " + s.ref + " to the SK office:", e && e.code || e); });
+        .catch((e) => { sending.delete(s.ref); console.warn("[resident] could not send " + s.ref + " to the SK office:", e && e.code || e); toast(`${s.ref} is saved on this device but couldn't reach the SK office yet. We'll retry.`, "warning"); });
     }));
   }
   function pullSubs() {
-    if (!N || demo) return;
+    if (!N) return;
     N.cloudReady(({ F, DB, user }) => {
       F.onSnapshot(F.query(F.collection(DB, "Feedback"), F.where("email", "==", me.email.toLowerCase())), (snap) => {
         let changed = false;
@@ -470,35 +561,107 @@
         });
         if (changed) { db.subs.sort((a, b) => (a.date < b.date ? 1 : -1)); save(); if (page === "my-submissions" || page === "dashboard") draw(); }
       }, () => {});
-      // when the SK office verifies the account (Users/<uid>.verified), reflect it here
+      // the resident's own Users document: verified flag, profile details and photo
       F.onSnapshot(F.doc(DB, "Users", user.uid), (s) => {
         const u = s.exists() ? s.data() : null;
-        if (u && u.verified === true && db.verif.status !== "Verified") {
-          db.verif.status = "Verified"; save(); if (window.SKAuth) SKAuth.update({ verified: true });
-          if (["dashboard", "account-verification", "my-profile", "voting-station"].includes(page)) draw();
-          sync();
-        }
+        userVerified = !!(u && u.verified === true);
+        if (u) syncProfile(u);
+        applyVerif(); refresh();
       }, () => {});
     });
   }
   pushSubs(); pullSubs();
 
+  /* ---------- Live Firestore data ---------- */
+  const clean = (v) => String(v == null ? "" : v).replace(/[<>]/g, "");          // text from the SK office is shown as plain text
+  const cloud = (fn) => { if (!N) return oops("The data layer didn't load. Please refresh the page.", "Couldn't connect"); return N.cloudReady(fn); };
+  const fail = (e, title) => {
+    console.warn("[resident]", e && e.code || e);
+    const denied = e && e.code === "permission-denied";
+    return oops(denied ? (db.verif.status !== "Verified" ? "Your account needs to be verified by the SK office before you can do this." : "The SK office hasn't allowed that action.") : "We couldn't save that. Check your internet connection and try again.", title || "Couldn't save");
+  };
+  const tsYmd = (t) => ymd(t && t.toDate ? t.toDate() : new Date());
+  const softDraw = () => { if (dirty) { pendingDraw = true; return; } draw(); };   // never wipe a form while someone is typing
+  document.addEventListener("input", (e) => { if (e.target.closest && e.target.closest("#app form")) dirty = true; });
+  let tRefresh = 0;
+  const refresh = () => { clearTimeout(tRefresh); tRefresh = setTimeout(() => { reminders(); softDraw(); sync(); }, 60); };
+
+  const applyVerif = () => {
+    const st = userVerified ? "Verified" : vdoc ? (vdoc.status === "Pending" ? "Pending review" : vdoc.status === "Verified" ? "Verified" : "Unverified") : "Unverified", was = db.verif.status;
+    db.verif = { status: st, idType: vdoc ? vdoc.idType || "" : "", idNo: vdoc ? vdoc.idNo || "" : "", note: vdoc && vdoc.status === "Rejected" && !userVerified ? vdoc.note || "" : "", rejected: !!(vdoc && vdoc.status === "Rejected" && !userVerified) };
+    if (st === "Verified" && was !== "Verified") { if (window.SKAuth) SKAuth.update({ verified: true }); if (was) toast("Your account is verified. You can now join events, apply to programs and vote."); }
+  };
+  const syncProfile = (u) => {
+    ["name", "phone", "birthdate", "sex", "purok", "address", "occupation"].forEach((k) => { if (u[k] != null && u[k] !== "") db.profile[k] = u[k]; });
+    if (u.name) me.name = u.name;
+    if (window.SKAuth && SKAuth.photo) {
+      if (u.photoURL && SKAuth.photo() !== u.photoURL) SKAuth.setPhoto(u.photoURL);
+      else if (!u.photoURL && SKAuth.photo()) savePhotoCloud(SKAuth.photo());     // a photo set on this device earlier: keep it in the account
+    }
+  };
+  const rebuildHistory = () => {
+    db.history = db.regs.filter((r) => r.status === "Attended" || r.status === "Absent").map((r) => { const e = ALLEV.find((x) => x.id === r.eid) || {}; return { title: e.title || r.title || "Activity", date: e.date || r.date, venue: e.venue || "", status: r.status }; })
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  };
+
+  if (N) N.cloudReady(({ F, DB, user }) => {
+    myUid = user.uid;
+    const col = (n) => F.collection(DB, n), mine = (n) => F.query(col(n), F.where("uid", "==", user.uid));
+    const watch = (q, fn, label) => F.onSnapshot(q, (snap) => { fn(snap.docs.map((d) => ({ id: d.id, ...d.data() }))); refresh(); }, (e) => console.warn("[resident] " + label + ": " + (e && e.code || e)));
+    const byDate = (a, b) => String(a.date).localeCompare(String(b.date));
+
+    watch(col("Events"), (rows) => {
+      ALLEV = rows.map((e) => ({ id: e.id, title: clean(e.title), cat: clean(e.cat || "Activity"), date: e.date || "", time: clean(e.time), venue: clean(e.venue), cap: +e.cap || 0, status: e.status || "Open", closed: e.status === "Closed" }));
+      EVENTS = ALLEV.filter((e) => e.status !== "Cancelled" && e.date >= day(0)).sort(byDate);
+      rebuildHistory();
+    }, "Events");
+    watch(col("EventSeats"), (rows) => { SEATS = {}; rows.forEach((r) => { SEATS[r.eid] = (SEATS[r.eid] || 0) + 1; }); }, "EventSeats");
+    watch(col("Programs"), (rows) => {
+      ALLPROG = rows.map((p) => ({ id: p.id, name: clean(p.name), icon: /^[a-z0-9-]{2,30}$/.test(p.icon || "") ? p.icon : "graduation-cap", ages: clean(p.ages), slots: +p.slots || 0, deadline: p.deadline || "", desc: clean(p.desc), reqs: (p.reqs || []).map(clean), status: p.status || "Open" }));
+      PROGRAMS = ALLPROG.filter((p) => p.status === "Open" && (!p.deadline || p.deadline >= day(0))).sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)));
+    }, "Programs");
+    watch(F.query(col("YouthOrganizations"), F.where("status", "in", ["Active", "Registered"])), (rows) => {
+      ORGS = rows.map((o) => ({ id: o.id, name: clean(o.name), focus: clean(o.orgType || "Youth group"), adviser: clean(o.contactPerson || "SK office"), contact: clean(o.contactDetails), address: clean(o.address) })).sort((a, b) => a.name.localeCompare(b.name));
+    }, "YouthOrganizations");
+    watch(col("Consultations"), (rows) => {
+      CONSULTS = rows.filter((c) => c.status !== "Closed").map((c) => ({ id: c.id, title: clean(c.title), date: c.date || "", venue: clean(c.venue), mode: clean(c.mode || "In person") })).sort(byDate);
+    }, "Consultations");
+    watch(col("Surveys"), (rows) => {
+      SURVEYS = rows.filter((x) => x.status === "Open").map((x) => ({ id: x.id, title: clean(x.title), mins: +x.mins || 2, qs: (x.qs || []).map((q) => ({ q: clean(q.q), o: (q.o || []).map(clean) })) }));
+    }, "Surveys");
+    watch(col("Polls"), (rows) => {
+      POLLS = rows.map((p) => ({ id: p.id, title: clean(p.title), desc: clean(p.desc), closes: p.closes || "", status: p.status || "Open", options: (p.options || []).map((o) => ({ id: o.id, label: clean(o.label), desc: clean(o.desc) })) })).sort((a, b) => String(b.closes).localeCompare(String(a.closes)));
+    }, "Polls");
+    watch(col("Votes"), (rows) => { VOTES = rows; }, "Votes");
+
+    watch(mine("EventRegistrations"), (rows) => {
+      db.regs = rows.map((r) => ({ id: r.id, eid: r.eid, title: r.eventTitle, date: tsYmd(r.createdAt), status: r.status, shirt: r.shirt || "", phone: r.phone || "" })).sort((a, b) => (a.date < b.date ? 1 : -1));
+      rebuildHistory();
+    }, "EventRegistrations");
+    watch(mine("ProgramApplications"), (rows) => {
+      db.apps = rows.map((a) => ({ id: a.id, ref: a.ref, pid: a.pid, date: tsYmd(a.createdAt), stage: +a.stage || 0, result: a.result || "", withdrawn: !!a.withdrawn })).sort((a, b) => (a.date < b.date ? 1 : -1));
+    }, "ProgramApplications");
+    watch(mine("ConsultationJoins"), (rows) => { db.joined = rows.map((r) => r.cid); }, "ConsultationJoins");
+    watch(mine("SurveyResponses"), (rows) => { db.surveys = rows.map((r) => r.sid); }, "SurveyResponses");
+    F.onSnapshot(F.doc(DB, "Verifications", user.uid), (snap) => { vdoc = snap.exists() ? snap.data() : null; applyVerif(); refresh(); }, (e) => console.warn("[resident] Verifications: " + (e && e.code || e)));
+  });
+
   /* ---------- Reminders (sent once each, de-duplicated by key) ---------- */
   function reminders() {
     if (!N) return;
-    db.regs.filter((r) => r.status !== "Cancelled").forEach((r) => {
-      const e = EVENTS.find((x) => x.id === r.eid); if (!e) return;
+    if (!me.verified && db.verif.status !== "Verified") N.push(me.email, { key: "welcome", icon: "hand-heart", type: "account", href: "account-verification.html", text: "Welcome to the Resident Portal. Verify your account to join events, apply to programs and vote." });
+    db.regs.filter((r) => r.status === "Confirmed").forEach((r) => {
+      const e = ALLEV.find((x) => x.id === r.eid); if (!e || !e.date) return;
       const left = Math.round((new Date(e.date + "T00:00:00") - new Date(day(0) + "T00:00:00")) / 864e5);
       if (left >= 0 && left <= 3) N.push(me.email, { key: "rem-ev-" + e.id, icon: "alarm-clock", type: "event", href: "activities-events.html#registrations", text: `Reminder: ${e.title} is ${left === 0 ? "today" : left === 1 ? "tomorrow" : "in " + left + " days"} at ${e.time}, ${e.venue}.` });
     });
-    if (window.SKVotes && db.verif.status === "Verified") SKVotes.list().filter((p) => SKVotes.isOpen(p) && !SKVotes.myVote(p.id, me.email)).forEach((p) => {
+    if (db.verif.status === "Verified") SKVotes.list().filter((p) => SKVotes.isOpen(p) && !SKVotes.myVote(p.id)).forEach((p) => {
       N.push(me.email, { key: "poll-open-" + p.id, icon: "vote", type: "vote", href: "voting-station.html", text: `Voting is open: “${p.title}”. Cast your vote before ${fdate(p.closes)}.` });
     });
   }
-  reminders();
   if (N) N.onChange(() => { if (page === "notifications" || page === "dashboard") draw(); });
 
   draw();
-  window.addEventListener("hashchange", show);
+  window.addEventListener("hashchange", () => { dirty = false; if (pendingDraw) draw(); else show(); });
   document.addEventListener("sk:ready", sync);
 })();

@@ -8,10 +8,21 @@ import { SKStore, SKDoc, friendly, createStaffAccount } from "./admin-store.js";
    notify(fn) runs fn(SKNotify) as soon as the notification layer is ready. Failures never block an admin action. */
 const _nq = [];
 const notify = (fn) => { const run = (n) => { try { fn(n); } catch (e) { console.warn("[notify]", e); } }; if (window.SKNotify) run(window.SKNotify); else _nq.push(run); };
+/* The header bell and sidebar counters only exist after Layout/header.html and sidebar.html are injected (further down).
+   bindHeader() must run AFTER that, otherwise it finds no bell and the count stays 0. bindOnce() makes it run exactly once,
+   whichever finishes last: the notification script or the layout partials. */
+let _layoutReady = false, _bound = false;
+const bindOnce = () => {
+  if (!_layoutReady || _bound || !window.SKNotify || typeof SKNotify.bindHeader !== "function") return;
+  _bound = true;
+  try { SKNotify.bindHeader(); } catch (e) { console.warn("[notify] bindHeader failed:", e); }
+};
+window.SKBindNotifyHeader = bindOnce;
 if (!window.SKNotify) {
   const sc = document.createElement("script");
   sc.src = new URL("./notifications.js", import.meta.url).href;
-  sc.onload = () => { _nq.splice(0).forEach((f) => f(window.SKNotify)); if (window.SKNotify) SKNotify.bindHeader(); };
+  sc.onload = () => { _nq.splice(0).forEach((f) => f(window.SKNotify)); bindOnce(); };
+  sc.onerror = () => console.error("[notify] Could not load " + sc.src + " - check that Script/notifications.js exists.");
   document.head.appendChild(sc);
 }
 window.SKNotifyLater = notify;
@@ -192,7 +203,7 @@ window.showToast = (m) => SKAlert.toast(m);
 
     function openForm(row) {
       const title = (row ? "Edit " : "New ") + cfg.noun;
-      const fields = cfg.fields.filter((f) => !(f.editOnly && !row));
+      const fields = cfg.fields.filter((f) => !(f.editOnly && !row) && !f.viewOnly);
       dlg.dataset.mode = "form";
       dlg.innerHTML = `<form class="crud-form" novalidate><div class="crud-head"><h3>${esc(title)}</h3><button type="button" class="icon-act" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
         <div class="crud-body"><div class="form-grid">${fields.map((f) => fieldHtml(f, row)).join("")}</div></div>
@@ -276,6 +287,7 @@ window.showToast = (m) => SKAlert.toast(m);
     store.subscribe((list) => { rows = list; loaded = true; draw(); },
       (err) => { rows = []; loaded = true; draw(); SKAlert.error(friendly(err), "Couldn't load records"); });
     if (cfg.newHash && location.hash === cfg.newHash) openForm(null);
+    return { redraw: draw };
   }
 
   window.SKCrud = { init, fmt, esc, safePhoto, avatarHtml };
@@ -882,6 +894,8 @@ window.showToast = (m) => SKAlert.toast(m);
 
   const icons = () => window.lucide && window.lucide.createIcons();
 
+  _layoutReady = true; bindOnce();                    // the bell, its list and the sidebar counters now exist: connect them to the notifications
+
   /* ---------- Header avatar: show the uploaded profile photo (Users/<uid>.photoURL), live ---------- */
   (function headerPhoto() {
     const ok = (u) => (typeof u === "string" && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) || /^https:\/\/[^\s'"()<>]+$/.test(u)) ? u : "");
@@ -893,6 +907,9 @@ window.showToast = (m) => SKAlert.toast(m);
       fsOnSnapshot(fsDoc(db, "Users", u.uid), (s) => { const d = s.exists() ? s.data() : null; paint(ok(d && d.photoURL) || local()); }, () => {});
     });
   })();
+
+  /* ---------- Resident-services admin pages (events, programs, applications, verification, consultations, surveys, polls) ---------- */
+  if (document.body.dataset.role === "admin") import("./admin-services.js").catch((e) => console.warn("[services] could not start:", e));
 
   /* ---------- Live notifications for every collection this role may see ---------- */
   import("./activity-notifier.js").catch((e) => console.warn("[notifier] could not start:", e));
