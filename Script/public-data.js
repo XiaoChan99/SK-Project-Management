@@ -76,9 +76,11 @@ listen(collection(db, "Projects"), (rows) => { projects = rows; drawProjects(); 
 });
 
 /* ---------- SK organizational structure (About) ----------
-   Reads the public "Council" collection (name, title, photoURL only). Script/admin-core.js keeps it in sync with the
-   SK accounts, so adding, editing or disabling a member in User Management redraws this chart for every visitor.
-   Tiers: 1 SK Chairperson (top) → 2 Treasurer + Secretary (middle) → 3 Kagawads / councilors and any other seat. */
+   Reads the SK officials straight from the Users collection, decided by the "role" field:
+   admin, treasurer and secretary are SK members; residents are never queried. Adding, editing or disabling an SK account
+   in User Management redraws this chart live for every visitor.
+   Tiers: 1 SK Chairperson (top) → 2 Treasurer + Secretary (middle) → 3 Kagawads / councilors and any other admin seat. */
+const SK_ROLES = ["admin", "treasurer", "secretary"];
 let council = [];
 const safePhoto = (u) => (typeof u === "string" && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) || /^https:\/\/[^\s'"()<>]+$/.test(u)) ? u : "");
 const initialsOf = (s) => String(s || "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase() || "SK";
@@ -114,7 +116,10 @@ function drawCouncil() {
     box.innerHTML = html;
     icons();
 }
-listen(collection(db, "Council"), (rows) => { council = rows; drawCouncil(); }, (err) => {
+/* Treasurer and Secretary come from the role itself; an admin account is placed by its title (Chairperson or Kagawad). */
+const toMember = (u) => ({ id: u.id, name: u.name, status: u.status, photoURL: u.photoURL,
+    title: u.role === "treasurer" ? "SK Treasurer" : u.role === "secretary" ? "SK Secretary" : (u.title || "SK Member") });
+listen(query(collection(db, "Users"), where("role", "in", SK_ROLES)), (rows) => { council = rows.map(toMember); drawCouncil(); }, (err) => {
     $("#sk-tree").innerHTML = err && err.code === "permission-denied"
         ? empty("lock", "The council chart is not available yet", "The SK has not opened the organizational structure for public viewing.")
         : failed("the organizational structure");
