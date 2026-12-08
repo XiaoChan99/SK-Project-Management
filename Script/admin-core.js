@@ -621,7 +621,13 @@ window.showToast = (m) => SKAlert.toast(m);
     let users = null, mirror = null, busy = false, again = false, warned = false;
     const wanted = (rows) => {
       const m = new Map();
-      rows.forEach((r) => { if (isSK(r) && (r.status || "Active") !== "Disabled" && SK_POSITIONS.indexOf(r.title) >= 0 && r.name) m.set(r.id, { name: String(r.name).trim(), title: r.title, photoURL: safePhoto(r.photoURL) }); });
+      rows.forEach((r) => {
+        if (!isSK(r) || (r.status || "Active") === "Disabled" || !r.name) return;   // the role field decides: residents are never included
+        /* role is the authority for Treasurer and Secretary; an admin account is placed by its title (Chairperson or Kagawad) */
+        const title = r.role === "treasurer" ? "SK Treasurer" : r.role === "secretary" ? "SK Secretary" : r.title;
+        if (SK_POSITIONS.indexOf(title) < 0) return;                                // an admin without an SK position can't be placed in the chart
+        m.set(r.id, { name: String(r.name).trim(), title, photoURL: safePhoto(r.photoURL) });
+      });
       return m;
     };
     const warn = (err) => { if (warned) return; warned = true; console.warn("[council] Couldn't update the public SK chart. Check that the Firestore rules allow admins to write the Council collection:", err && err.code || err); };
